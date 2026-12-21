@@ -3,6 +3,7 @@
 // See license.txt file in the project root for full license information.
 
 using XenoAtom.CommandLine;
+using static XenoAtom.Interop.libshaderc;
 
 namespace XenoAtom.ShaderCompiler;
 
@@ -87,9 +88,13 @@ public class ShaderCompilerProgram
             {"g", "Generate debug information.", v => app.GeneratedDebug = v != null},
             {"O:", "-O0 No optimization. This level generates the most debuggable code. -Os Enables optimizations to reduce code size. -O The default optimization level for better performance.", v =>
                 {
-                    if (v == "0") app.OptimizationLevel = XenoAtom.Interop.libshaderc.shaderc_optimization_level.shaderc_optimization_level_zero;
-                    if (v == "s") app.OptimizationLevel = XenoAtom.Interop.libshaderc.shaderc_optimization_level.shaderc_optimization_level_size;
-                    if (v != null) app.OptimizationLevel = XenoAtom.Interop.libshaderc.shaderc_optimization_level.shaderc_optimization_level_performance;
+                    app.OptimizationLevel = v switch
+                    {
+                        null or "" => shaderc_optimization_level.shaderc_optimization_level_performance,
+                        "0" => shaderc_optimization_level.shaderc_optimization_level_zero,
+                        "s" => shaderc_optimization_level.shaderc_optimization_level_size,
+                        _ => throw new CommandOptionException($"Invalid optimization level: {v}. Valid values are: -O, -O0, -Os", "O")
+                    };
                 }
             },
             {"hlsl-16bit-types", "Enables 16bit types for HLSL compilation.", v => app.Hlsl16BitTypes = v != null},

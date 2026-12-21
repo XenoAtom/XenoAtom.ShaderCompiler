@@ -156,6 +156,45 @@ public class AppTests : VerifyBase
         Assert.AreNotEqual(0, fileInfo.Length, $"Expecting a non zero file output `{outputFile}`");
     }
 
+    [TestMethod]
+    public async Task TestOptimizationLevels()
+    {
+        var folder = GetOutputFolderForTest();
+        var input = Path.Combine(folder, "Test.vert.hlsl");
+        await File.WriteAllTextAsync(input, """
+            float Twice(float value) { return value * 2.0; }
+            float4 main(float4 position : POSITION) : SV_POSITION { return position * Twice(3.0); }
+            """, TestContext.CancellationToken);
+
+        var defaultLevel = await Compile([]);
+        var performance = await Compile(["-O"]);
+        var zero = await Compile(["-O0"]);
+        var size = await Compile(["-Os"]);
+
+        CollectionAssert.AreEqual(defaultLevel, performance);
+        // Without optimization, the module keeps the function and the debug names
+        Assert.IsGreaterThan(performance.Length, zero.Length);
+        Assert.IsLessThan(zero.Length, size.Length);
+
+        async Task<byte[]> Compile(string[] options)
+        {
+            var output = Path.Combine(folder, "Test.spv");
+            var (result, stdOut, stdErr) = await RunApp([input, "-o", output, .. options]);
+            Assert.AreEqual(0, result, stdOut + stdErr);
+            return await File.ReadAllBytesAsync(output, TestContext.CancellationToken);
+        }
+    }
+
+    [TestMethod]
+    public async Task TestMissingInputFile()
+    {
+        var input = Path.Combine(GetOutputFolderForTest(), "Missing.vert.hlsl");
+        var (result, stdOut, stdErr) = await RunApp([input]);
+        Assert.AreEqual(1, result);
+        Assert.Contains($"{input}(1): error: ", stdOut);
+        Assert.AreEqual(string.Empty, stdErr);
+    }
+
     private string GetInputFolderForTest()
     {
         var folder = Path.Combine(AppContext.BaseDirectory, "AppTests");
