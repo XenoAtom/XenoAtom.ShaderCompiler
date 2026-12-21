@@ -110,6 +110,8 @@ For example, you can define these properties in your MSBuild project like this:
 </Project>
 ```
 
+The outputs of a shader, and the class that contains it in C#, follow its `Link`, or its path relative to the project when it has none. The parent directories (`../`) are ignored: the outputs of `../GlobalShaders/Test.vert` go to `GlobalShaders/`. Two shaders cannot have the same output.
+
 [:top:](#xenoatomshadercompiler-user-guide)
 #### Per-File Properties
 

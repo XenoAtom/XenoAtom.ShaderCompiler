@@ -34,16 +34,32 @@ public partial class ShaderCompilerIntegrationTests
                                        """;
 
     [TestMethod]
-    [DataRow("LinkedShader", """Link="Linked/Test.vert.hlsl" """, "Linked")]
-    [DataRow("ShaderOutsideOfProject", "", "_", "LinkedShaders_ShaderOutsideOfProject")]
-    public void ShaderOfAnotherFolder(string projectName, string attributes, params string[] expectedTypes)
+    [DataRow("LinkedShader", "../LinkedShaders", """Link="Linked/Test.vert.hlsl" """, "Linked")]
+    [DataRow("LinkedShaderWithParent", "../LinkedShaders", """Link="../../Linked/Test.vert.hlsl" """, "Linked")]
+    [DataRow("ShaderOutside", "../OutsideShaders", "", "OutsideShaders")]
+    [DataRow("ShaderFarOutside", "../../OutsideShaders", "", "OutsideShaders")]
+    [DataRow("ShaderWithAbsolutePath", "$(MSBuildProjectDirectory)/../OutsideShaders", "", "OutsideShaders")]
+    [DataRow("ShaderInsideWithAbsolutePath", "$(MSBuildProjectDirectory)/Inside", "", "Inside")]
+    public void ShaderOfAnotherFolder(string projectName, string folder, string attributes, params string[] expectedTypes)
     {
+        folder = $"{folder}/{projectName}";
+        expectedTypes = attributes.Length == 0 ? [..expectedTypes, projectName] : expectedTypes;
+        // All the kinds of output use the same path
         var project = ProjectContext.Create(projectName, $"""
+            <PropertyGroup>
+              <EnableDefaultShaderCompileItems>false</EnableDefaultShaderCompileItems>
+            </PropertyGroup>
             <ItemGroup>
-              <ShaderCompile Include="../LinkedShaders_{projectName}/Test.vert.hlsl" {attributes}/>
+              <ShaderCompile Include="{folder}/Test.vert.hlsl" {attributes}/>
+              <ShaderCompile Include="{folder}/Content.vert.hlsl" {attributes.Replace("Test.", "Content.")} ShaderCompilerOption_output_kind="content"/>
+              <ShaderCompile Include="{folder}/Tar.vert.hlsl" {attributes.Replace("Test.", "Tar.")} ShaderCompilerOption_output_kind="tar"/>
             </ItemGroup>
             """);
-        project.WriteAllText($"../LinkedShaders_{projectName}/Test.vert.hlsl", ShaderHlsl1);
+        var sourceFolder = Path.GetFullPath(Path.Combine(project.ProjectFolder, folder.Replace("$(MSBuildProjectDirectory)", project.ProjectFolder)));
+        foreach (var name in new[] { "Test", "Content", "Tar" })
+        {
+            project.WriteAllText(Path.Combine(sourceFolder, $"{name}.vert.hlsl"), ShaderHlsl1);
+        }
 
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
 
@@ -58,7 +74,52 @@ public partial class ShaderCompilerIntegrationTests
             shaderLoaderContext.AssertShader(type, "Test_vert_hlsl");
         }
 
+        var expectedFolder = string.Join("/", expectedTypes);
+        Assert.IsTrue(File.Exists(Path.Combine(project.GetBinaryFolder(), expectedFolder, "Content.vert.hlsl.spv")));
+        using (var tarReader = new TarReader(File.OpenRead(Path.Combine(project.GetBinaryFolder(), $"{projectName}.CompiledShaders.tar"))))
+        {
+            var entries = new List<string>();
+            while (tarReader.GetNextEntry() is { } entry)
+            {
+                entries.Add(entry.Name);
+            }
+            Assert.AreEqual($"{expectedFolder}/Tar.vert.hlsl.spv", entries[^1]);
+        }
+        Assert.HasCount(3, Directory.GetFiles(sourceFolder), "An output was written in the folder of the sources");
+
         project.BuildAndCheck(TaskExecutedWithNoCompile);
+    }
+
+    [TestMethod]
+    public void AnotherSourceForSameLinkIsCompiled()
+    {
+        const string content = """<ItemGroup><ShaderCompile Include="$(ShaderFile)" Link="Test.vert.hlsl"/></ItemGroup>""";
+        var project = ProjectContext.Create("AnotherSource", content);
+        project.WriteAllText("New/Test1.hlsl", ShaderHlsl1);
+        project.WriteAllText("Old/Test2.hlsl", ShaderHlsl2);
+        File.SetLastWriteTimeUtc(Path.Combine(project.ProjectFolder, "Old", "Test2.hlsl"), DateTime.UtcNow.AddDays(-1));
+        var spvFile = Path.Combine(project.GetShaderCompilerIntermediateOutputFolder(), "Test.vert.hlsl.spv");
+
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile, "-p:ShaderFile=New/Test1.hlsl");
+        var spv = File.ReadAllBytes(spvFile);
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile, "-p:ShaderFile=Old/Test2.hlsl");
+
+        CollectionAssert.AreNotEqual(spv, File.ReadAllBytes(spvFile));
+    }
+
+    [TestMethod]
+    [DataRow("SameOutput", "Other/Test.vert.hlsl", "have the same output")]
+    [DataRow("SameSource", "Test.vert.hlsl", "is included several times")]
+    public void SeveralShadersWithSameOutputAreReported(string projectName, string shaderFile, string expectedError)
+    {
+        var project = ProjectContext.Create(projectName, $"""<ItemGroup><ShaderCompile Remove="{shaderFile}" Condition="'{projectName}' == 'SameOutput'"/><ShaderCompile Include="{shaderFile}" Link="Test.vert.hlsl"/></ItemGroup>""");
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+        project.WriteAllText(shaderFile, ShaderHlsl1);
+
+        var result = project.Build();
+
+        Assert.IsFalse(result.Success, "The build should have failed");
+        Assert.Contains(expectedError, result.Output);
     }
 
     [TestMethod]

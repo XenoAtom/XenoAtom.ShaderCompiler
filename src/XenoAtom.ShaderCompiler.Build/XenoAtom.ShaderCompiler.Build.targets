@@ -73,8 +73,16 @@
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="ShaderCompile_RelativePathCSharp"/>
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="ShaderCompilerOption_output_kind"/>
 
+    <!-- The path of all the outputs of a shader, relative to their folder: the Link, or the path relative to the project.
+         The parent directories are removed so that a shader outside of the project doesn't have outputs outside of this folder. -->
     <ShaderCompile Update="@(ShaderCompile)">
-      <ShaderCompile_RelativePathCSharp>$([MSBuild]::ValueOrDefault('%(Link)', '%(RelativeDir)%(Filename)%(Extension)')).cs</ShaderCompile_RelativePathCSharp>
+      <ShaderCompile_RelativePath>$([MSBuild]::ValueOrDefault('%(Link)', $([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '%(FullPath)'))))</ShaderCompile_RelativePath>
+    </ShaderCompile>
+    <ShaderCompile Update="@(ShaderCompile)">
+      <ShaderCompile_RelativePath>$([System.Text.RegularExpressions.Regex]::Replace('%(ShaderCompile_RelativePath)', '^([A-Za-z]:|\.?\.?[/\\])+', ''))</ShaderCompile_RelativePath>
+    </ShaderCompile>
+    <ShaderCompile Update="@(ShaderCompile)">
+      <ShaderCompile_RelativePathCSharp>%(ShaderCompile_RelativePath).cs</ShaderCompile_RelativePathCSharp>
       <ShaderCompilerOption_output_kind>$([MSBuild]::ValueOrDefault('%(ShaderCompilerOption_output_kind)', '$(ShaderCompilerOption_output_kind)'))</ShaderCompilerOption_output_kind>
     </ShaderCompile>
 

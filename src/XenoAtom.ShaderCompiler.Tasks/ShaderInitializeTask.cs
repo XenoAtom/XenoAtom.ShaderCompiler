@@ -155,15 +155,28 @@ namespace XenoAtom.ShaderCompiler.Tasks
 
             var depsBuilder = new StringBuilder();
             var hasMissingOutput = false;
+            var sourceOfOutputs = new Dictionary<string, string>(Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
             for (var i = 0; i < InputShaderFiles!.Length; i++)
             {
                 var inputItem = InputShaderFiles[i];
                 var sourceShaderFile = inputItem.GetMetadata("FullPath");
 
-                var relativeOutputPath = string.IsNullOrEmpty(inputItem.GetMetadata("Link"))
-                    ? $"{inputItem.GetMetadata("RelativeDir")}{inputItem.GetMetadata("Filename")}{inputItem.GetMetadata("Extension")}"
-                    : NormalizePath(inputItem.GetMetadata("Link"));
+                var relativeOutputPath = NormalizePath(inputItem.GetMetadata(ShaderCompilerConstants.ShaderCompile_RelativePath));
+                if (string.IsNullOrEmpty(relativeOutputPath))
+                {
+                    // The item was added by a target, after the evaluation of the project
+                    relativeOutputPath = $"{inputItem.GetMetadata("RelativeDir")}{inputItem.GetMetadata("Filename")}{inputItem.GetMetadata("Extension")}";
+                }
+
+                if (sourceOfOutputs.TryGetValue(relativeOutputPath, out var otherSourceShaderFile))
+                {
+                    Log.LogError(string.Equals(sourceShaderFile, otherSourceShaderFile, StringComparison.OrdinalIgnoreCase)
+                        ? $"The shader `{sourceShaderFile}` is included several times. Use `<ShaderCompile Update=\"...\">` to set the options of a shader that is included by default."
+                        : $"The shaders `{otherSourceShaderFile}` and `{sourceShaderFile}` have the same output `{relativeOutputPath}`. Use the metadata `Link` to give them a different one.");
+                    return false;
+                }
+                sourceOfOutputs.Add(relativeOutputPath, sourceShaderFile);
 
                 var relativeDepsPath = $"{relativeOutputPath}.deps";
                 var relativeSpvPath = $"{relativeOutputPath}.spv";

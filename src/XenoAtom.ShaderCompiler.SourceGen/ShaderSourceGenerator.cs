@@ -72,8 +72,7 @@ namespace XenoAtom.ShaderCompiler.SourceGen
             {
                 if (nameAndContent.Item1 != null && nameAndContent.Item2 != null)
                 {
-                    // A shader that is not below the folder of the project has `..` in its path, which is not allowed in the name of a generated file
-                    spc.AddSource(nameAndContent.Item1.Replace("..", "_"), nameAndContent.Item2);
+                    spc.AddSource(nameAndContent.Item1, nameAndContent.Item2);
                 }
             });
         }

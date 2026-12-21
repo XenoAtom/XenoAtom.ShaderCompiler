@@ -16,6 +16,7 @@ namespace XenoAtom.ShaderCompiler
         public const string ShaderCompile_PathDeps = nameof(ShaderCompile_PathDeps);
         public const string ShaderCompile_SourceFile = nameof(ShaderCompile_SourceFile);
         public const string ShaderCompile_SourceGenerator = nameof(ShaderCompile_SourceGenerator);
+        public const string ShaderCompile_RelativePath = nameof(ShaderCompile_RelativePath);
         public const string ShaderCompile_RelativePathCSharp = nameof(ShaderCompile_RelativePathCSharp);
         public const string ShaderCompile_IncludeDependencies = nameof(ShaderCompile_IncludeDependencies);
 

@@ -432,6 +432,8 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         _xxHash128.Reset();
         _xxHash128.Append(MemoryMarshal.AsBytes(new ReadOnlySpan<Guid>(in hashOfOptions)));
         AppendToHash(CompilerVersion);
+        // Another file, even an older one, can take the place of the input for the same output
+        AppendToHash(Path.Combine(_app.CurrentDirectory, shaderFile.InputFilePath));
         foreach (var includeDirectory in _allIncludeDirectories)
         {
             AppendToHash(includeDirectory);
