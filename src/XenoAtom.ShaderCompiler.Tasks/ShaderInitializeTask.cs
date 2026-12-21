@@ -163,11 +163,6 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 var sourceShaderFile = inputItem.GetMetadata("FullPath");
 
                 var relativeOutputPath = NormalizePath(inputItem.GetMetadata(ShaderCompilerConstants.ShaderCompile_RelativePath));
-                if (string.IsNullOrEmpty(relativeOutputPath))
-                {
-                    // The item was added by a target, after the evaluation of the project
-                    relativeOutputPath = $"{inputItem.GetMetadata("RelativeDir")}{inputItem.GetMetadata("Filename")}{inputItem.GetMetadata("Extension")}";
-                }
 
                 if (sourceOfOutputs.TryGetValue(relativeOutputPath, out var otherSourceShaderFile))
                 {

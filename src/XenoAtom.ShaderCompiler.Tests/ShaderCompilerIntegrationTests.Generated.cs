@@ -36,6 +36,7 @@ public partial class ShaderCompilerIntegrationTests
     [TestMethod]
     [DataRow("LinkedShader", "../LinkedShaders", """Link="Linked/Test.vert.hlsl" """, "Linked")]
     [DataRow("LinkedShaderWithParent", "../LinkedShaders", """Link="../../Linked/Test.vert.hlsl" """, "Linked")]
+    [DataRow("LinkedShaderNotCanonical", "../LinkedShaders", """Link="Folder/../../Linked/./Test.vert.hlsl" """, "Linked")]
     [DataRow("ShaderOutside", "../OutsideShaders", "", "OutsideShaders")]
     [DataRow("ShaderFarOutside", "../../OutsideShaders", "", "OutsideShaders")]
     [DataRow("ShaderWithAbsolutePath", "$(MSBuildProjectDirectory)/../OutsideShaders", "", "OutsideShaders")]
@@ -108,6 +109,43 @@ public partial class ShaderCompilerIntegrationTests
     }
 
     [TestMethod]
+    [DataRow("csharp")]
+    [DataRow("content")]
+    public void ShaderAddedByTarget(string outputKind)
+    {
+        var project = ProjectContext.Create($"AddedByTarget_{outputKind}", $"""
+            <PropertyGroup>
+              <ShaderCompilerOption_output_kind>{outputKind}</ShaderCompilerOption_output_kind>
+            </PropertyGroup>
+            <Target Name="AddShaders" BeforeTargets="PrepareForBuild">
+              <ItemGroup>
+                <ShaderCompile Include="../AddedShaders/{outputKind}/Test1.vert.hlsl" Link="Folder/Test1.vert.hlsl"/>
+                <ShaderCompile Include="../AddedShaders/{outputKind}/Test2.vert.hlsl"/>
+              </ItemGroup>
+            </Target>
+            """);
+        project.WriteAllText($"../AddedShaders/{outputKind}/Test1.vert.hlsl", ShaderHlsl1);
+        project.WriteAllText($"../AddedShaders/{outputKind}/Test2.vert.hlsl", ShaderHlsl1);
+
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+
+        if (outputKind == "content")
+        {
+            Assert.IsTrue(File.Exists(Path.Combine(project.GetBinaryFolder(), "Folder", "Test1.vert.hlsl.spv")));
+            Assert.IsTrue(File.Exists(Path.Combine(project.GetBinaryFolder(), "AddedShaders", outputKind, "Test2.vert.hlsl.spv")));
+        }
+        else
+        {
+            using var shaderLoaderContext = project.LoadAssembly();
+            var type = shaderLoaderContext.LoadCompiledShaders();
+            shaderLoaderContext.AssertShader(type.GetNestedType("Folder")!, "Test1_vert_hlsl");
+            shaderLoaderContext.AssertShader(type.GetNestedType("AddedShaders")!.GetNestedType(outputKind)!, "Test2_vert_hlsl");
+        }
+
+        project.BuildAndCheck(TaskExecutedWithNoCompile);
+    }
+
+    [TestMethod]
     public void NewIncludeThatHidesAnotherIsCompiled()
     {
         var project = ProjectContext.Create("HiddenInclude", """<ItemGroup><ShaderCompilerGlobalOption_include_directory Include="include"/></ItemGroup>""");
@@ -123,11 +161,12 @@ public partial class ShaderCompilerIntegrationTests
     }
 
     [TestMethod]
-    [DataRow("SameOutput", "Other/Test.vert.hlsl", "have the same output")]
-    [DataRow("SameSource", "Test.vert.hlsl", "is included several times")]
-    public void SeveralShadersWithSameOutputAreReported(string projectName, string shaderFile, string expectedError)
+    [DataRow("SameOutput", "Other/Test.vert.hlsl", "Test.vert.hlsl", "have the same output")]
+    [DataRow("SameOutputNotCanonical", "Other/Test.vert.hlsl", "Folder\\..\\.\\Test.vert.hlsl", "have the same output")]
+    [DataRow("SameSource", "Test.vert.hlsl", "Test.vert.hlsl", "is included several times")]
+    public void SeveralShadersWithSameOutputAreReported(string projectName, string shaderFile, string link, string expectedError)
     {
-        var project = ProjectContext.Create(projectName, $"""<ItemGroup><ShaderCompile Remove="{shaderFile}" Condition="'{projectName}' == 'SameOutput'"/><ShaderCompile Include="{shaderFile}" Link="Test.vert.hlsl"/></ItemGroup>""");
+        var project = ProjectContext.Create(projectName, $"""<ItemGroup><ShaderCompile Remove="Other/**"/><ShaderCompile Include="{shaderFile}" Link="{link}"/></ItemGroup>""");
         project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
         project.WriteAllText(shaderFile, ShaderHlsl1);
 

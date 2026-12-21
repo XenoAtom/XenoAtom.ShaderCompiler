@@ -26,6 +26,7 @@
     <ShaderCompileDefaultExtensions Condition="'$(ShaderCompileDefaultExtensions)' == ''">**/*.vert;**/*.vert.hlsl;**/*.frag;**/*.frag.hlsl;**/*.comp;**/*.comp.hlsl;**/*.geom;**/*.geom.hlsl;**/*.tesc;**/*.tesc.hlsl;**/*.tese;**/*.tese.hlsl</ShaderCompileDefaultExtensions>
     <_ShaderCompileDefaultExtensions>$(ShaderCompileDefaultExtensions);$(ShaderCompileCustomExtensions)</_ShaderCompileDefaultExtensions>
 
+    <_ShaderCompileParentPathPattern>^([A-Za-z]:|\.?\.?[/\\])+</_ShaderCompileParentPathPattern>
     <_ShaderCompilerOutputDirectoryName>ShaderCompiler</_ShaderCompilerOutputDirectoryName>
     <_ShaderCompilerOutputDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(_ShaderCompilerOutputDirectoryName)'))</_ShaderCompilerOutputDirectory>
     <_ShaderCompilerOutputCSharpDirectory>$(_ShaderCompilerOutputDirectory)cs\</_ShaderCompilerOutputCSharpDirectory>
@@ -76,10 +77,10 @@
     <!-- The path of all the outputs of a shader, relative to their folder: the Link, or the path relative to the project.
          The parent directories are removed so that a shader outside of the project doesn't have outputs outside of this folder. -->
     <ShaderCompile Update="@(ShaderCompile)">
-      <ShaderCompile_RelativePath>$([MSBuild]::ValueOrDefault('%(Link)', $([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '%(FullPath)'))))</ShaderCompile_RelativePath>
+      <ShaderCompile_RelativePath>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', $([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', $([MSBuild]::ValueOrDefault('%(Link)', '%(FullPath)'))))))</ShaderCompile_RelativePath>
     </ShaderCompile>
     <ShaderCompile Update="@(ShaderCompile)">
-      <ShaderCompile_RelativePath>$([System.Text.RegularExpressions.Regex]::Replace('%(ShaderCompile_RelativePath)', '^([A-Za-z]:|\.?\.?[/\\])+', ''))</ShaderCompile_RelativePath>
+      <ShaderCompile_RelativePath>$([System.Text.RegularExpressions.Regex]::Replace('%(ShaderCompile_RelativePath)', '$(_ShaderCompileParentPathPattern)', ''))</ShaderCompile_RelativePath>
     </ShaderCompile>
     <ShaderCompile Update="@(ShaderCompile)">
       <ShaderCompile_RelativePathCSharp>%(ShaderCompile_RelativePath).cs</ShaderCompile_RelativePathCSharp>
@@ -103,12 +104,34 @@
   <UsingTask AssemblyFile="$(_ShaderCompilerAssemblyTaskDll)" TaskName="XenoAtom.ShaderCompiler.Tasks.ShaderCompileTask" />
   <UsingTask AssemblyFile="$(_ShaderCompilerAssemblyTaskDll)" TaskName="XenoAtom.ShaderCompiler.Tasks.ShaderInitializeTask" />
 
+  <!-- This target gives the shaders added by another target what the evaluation of the project gives to the other ones -->
+  <Target Name="_ShaderCompileInitializeAddedItems" Condition="'@(ShaderCompile)' != ''">
+    <ItemGroup>
+      <ShaderCompile Condition="'%(ShaderCompile.ShaderCompile_RelativePath)' == ''">
+        <_ShaderCompile_IsAdded>true</_ShaderCompile_IsAdded>
+        <ShaderCompile_RelativePath>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', $([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', $([MSBuild]::ValueOrDefault('%(ShaderCompile.Link)', '%(ShaderCompile.FullPath)'))))))</ShaderCompile_RelativePath>
+        <ShaderCompilerOption_output_kind>$([MSBuild]::ValueOrDefault('%(ShaderCompile.ShaderCompilerOption_output_kind)', '$(ShaderCompilerOption_output_kind)'))</ShaderCompilerOption_output_kind>
+      </ShaderCompile>
+      <ShaderCompile Condition="'%(ShaderCompile._ShaderCompile_IsAdded)' == 'true'">
+        <ShaderCompile_RelativePath>$([System.Text.RegularExpressions.Regex]::Replace('%(ShaderCompile.ShaderCompile_RelativePath)', '$(_ShaderCompileParentPathPattern)', ''))</ShaderCompile_RelativePath>
+      </ShaderCompile>
+      <ShaderCompile Condition="'%(ShaderCompile._ShaderCompile_IsAdded)' == 'true'">
+        <ShaderCompile_RelativePathCSharp>%(ShaderCompile.ShaderCompile_RelativePath).cs</ShaderCompile_RelativePathCSharp>
+      </ShaderCompile>
+      <_ShaderCompile_CSharpAdded Include="@(ShaderCompile->WithMetadataValue('_ShaderCompile_IsAdded', 'true')->WithMetadataValue('ShaderCompile_SourceGenerator', 'true')->WithMetadataValue('ShaderCompilerOption_output_kind', 'csharp'))"/>
+      <_ShaderCompile_CSharpFileAdded Include="@(_ShaderCompile_CSharpAdded->'$(_ShaderCompilerOutputCSharpDirectory)%(ShaderCompile_RelativePathCSharp)')"/>
+      <_ShaderCompile_CSharpFile Include="@(_ShaderCompile_CSharpFileAdded)"/>
+      <AdditionalFiles Include="@(_ShaderCompile_CSharpFileAdded)" Visible="false"/>
+    </ItemGroup>
+  </Target>
+
   <!-- This targets retrieves the input dependencies from previous run and creates the $(_ShaderCompilerOutputBatchFile) json batch file used by ShaderCompile target-->
   <Target
     Name="ShaderCompileRetrieveDependencies"
     Condition="'@(ShaderCompile)' != ''"
     Inputs="@(ShaderCompile)"
     Outputs="__ShaderCompiler__force__run"
+    DependsOnTargets="_ShaderCompileInitializeAddedItems"
   >
     <ShaderInitializeTask
       CacheDirectory="$(_ShaderCompilerOutputDirectory)"

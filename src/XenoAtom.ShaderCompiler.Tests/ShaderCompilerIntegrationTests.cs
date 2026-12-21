@@ -331,6 +331,7 @@ public partial class ShaderCompilerIntegrationTests
             {
                 Assert.Fail(unexpectedEntries.ToString());
             }
+            Assert.IsEmpty(expectingFiles, $"Missing in the tar file: {string.Join(", ", expectingFiles)}");
         }
     }
 
