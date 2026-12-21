@@ -1,0 +1,69 @@
+# XenoAtom.ShaderCompiler
+
+HLSL/GLSL to SPIR-V shader compilation for .NET, as a library, a .NET tool and an MSBuild integration, based on shaderc.
+
+Paths/commands below are relative to this directory.
+
+## Orientation
+
+- Library: `src/XenoAtom.ShaderCompiler/`
+- .NET tool: `src/dotnet-shaderc/`
+- MSBuild integration: `src/XenoAtom.ShaderCompiler.Build/` (package), `src/XenoAtom.ShaderCompiler.Tasks/` (tasks), `src/XenoAtom.ShaderCompiler.SourceGen/` (Roslyn source generator)
+- Tests: `src/XenoAtom.ShaderCompiler.Tests/` (MSTest); benchmarks: `src/XenoAtom.ShaderCompiler.Bench/`
+- Docs to keep in sync with behavior: `readme.md` and the docs under `doc/` (e.g., `doc/**/*.md`)
+
+## Build & Test
+
+```sh
+# from the project root (this folder)
+cd src
+dotnet build -c Release
+dotnet test -c Release
+```
+
+All tests must pass and docs must be updated before submitting.
+
+## Contribution Rules (Do/Don't)
+
+- Keep diffs focused; avoid drive-by refactors/formatting and unnecessary dependencies.
+- Follow existing patterns and naming; prefer clarity over cleverness.
+- New/changed behavior requires tests; bug fix = regression test first, then fix.
+- All public APIs require XML docs (avoid CS1591) and should document thrown exceptions.
+
+## C# Conventions (Project Defaults)
+
+- Naming: `PascalCase` public/types/namespaces, `camelCase` locals/params, `_camelCase` private fields, `I*` interfaces.
+- Style: file-scoped namespaces; `using` outside namespace (`System` first); `var` when the type is obvious.
+- Nullability: enabled — respect annotations; use `ArgumentNullException.ThrowIfNull()`; prefer `is null`/`is not null`; don't suppress warnings without a justification comment.
+- Exceptions: validate inputs early; throw specific exceptions (e.g., `ArgumentException`/`ArgumentNullException`) with meaningful messages.
+- Async: `Async` suffix; no `async void` (except event handlers); use `ConfigureAwait(false)` in library code; consider `ValueTask<T>` on hot paths.
+
+## MSBuild / Roslyn Constraints
+
+- `XenoAtom.ShaderCompiler.Tasks` and `XenoAtom.ShaderCompiler.SourceGen` are loaded by the host (Visual Studio, `dotnet build`): keep them on `netstandard2.0`, and keep `Microsoft.CodeAnalysis.CSharp` at the oldest version the supported SDKs and IDEs load.
+- The build integration is incremental: a change must not recompile shaders whose inputs did not change.
+- A shader error must be reported as an MSBuild error with its file and line.
+
+## Performance / AOT / Trimming
+
+- Minimize allocations (`Span<T>`, `stackalloc`, `ArrayPool<T>`, `StringBuilder` in loops).
+- Keep code AOT/trimmer-friendly: avoid reflection; prefer source generators; use `[DynamicallyAccessedMembers]` when reflection is unavoidable.
+- Use `sealed` for non-inheritable classes; prefer `ReadOnlySpan<char>` for parsing.
+
+## API Design
+
+- Follow .NET guidelines; keep APIs small and hard to misuse.
+- Prefer overloads over optional parameters (binary compatibility); consider `Try*` methods alongside throwing versions.
+- Published as stable: mark APIs `[Obsolete("message", error: false)]` before removal.
+
+## Git / Pre-Submit
+
+- Commits: commit after each self-contained logical step; imperative subject, < 72 chars; one logical change per commit; reference issues when relevant; don't delete unrelated local files.
+- Commit subjects must start with a dotnet-releaser autolabel prefix: `Breaking Change`, `Add`, `Fix`/`Bugfix`, `Enhance`/`Refactor`, `Improve Perf`, `Add`/`Improve`/`Fix`/`Update` followed by `ci`/`doc`/`test`/`example`/`translation`/`accessibility`, or `Update Depend...`/`Bump <dependency>` for dependencies. Put any GitHub issue reference at the end in parentheses, e.g. `Fix parser error (#18)`.
+- Checklist: each self-contained step is committed; build+tests pass; docs updated if behavior changed; public APIs have XML docs; changes covered by unit tests.
+
+## Local References
+
+- This project is using several packages with source code that can be available locally for code inspection / documentation:
+  - `XenoAtom` libraries (`XenoAtom.Interop` for the shaderc bindings, `XenoAtom.CommandLine`...etc.) at `..` (e.g. `../XenoAtom.Interop/`).
+  - `XenoAtom.Graphics` at `../XenoAtom.Graphics/` uses `XenoAtom.ShaderCompiler.Build` for its tests and sample.
