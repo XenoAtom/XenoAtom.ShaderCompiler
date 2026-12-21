@@ -24,7 +24,7 @@ public class ShaderFileOptions
     public ShaderOutputKind? OutputKind { get; set; }
 
     /// <summary>
-    /// Gets or sets the mode of the compiler (preprocessor only, compile & disassemble...)
+    /// Gets or sets the mode of the compiler (preprocessor only, compile and disassemble...)
     /// </summary>
     public ShaderCompilerMode? CompilerMode { get; set; }
 

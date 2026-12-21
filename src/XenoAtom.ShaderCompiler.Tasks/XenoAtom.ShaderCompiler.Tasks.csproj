@@ -3,7 +3,8 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>12.0</LangVersion>
-    <Nullable>enable</Nullable>
+    <!-- The task base class would be ambiguous with System.Threading.Tasks.Task, and shared files are compiled with explicit usings. -->
+    <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 

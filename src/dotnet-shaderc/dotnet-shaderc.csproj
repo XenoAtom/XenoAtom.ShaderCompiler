@@ -1,16 +1,16 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>XenoAtom.ShaderCompiler</RootNamespace>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
 
     <AssemblyName>dotnet-shaderc</AssemblyName>
     <IsPackable>true</IsPackable>
     <PackAsTool>true</PackAsTool>
+    <!-- Run on a newer major runtime when it is the only one installed: a future SDK must still be able to run the tool and the MSBuild integration. -->
+    <RollForward>Major</RollForward>
 
     <Description>This package is a command line tool similar to glslc to compile GLSL/HLSL shader files to SPIR-V binary files.</Description>
     <Copyright>Alexandre Mutel</Copyright>

@@ -711,7 +711,7 @@ public class ShaderCompilerIntegrationTests
     };
 
     private const string ProjectsFolder = "Projects";
-    private const string TargetFrameworkTestProjects = "net8.0";
+    private const string TargetFrameworkTestProjects = "net11.0";
 
 #pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider declaring as nullable.
     private static BuildHelper _build;

@@ -367,6 +367,9 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
         }
     }
 
+    /// <summary>
+    /// Releases the native compilers used by this instance.
+    /// </summary>
     public void Dispose()
     {
         DisposeAllContexts();

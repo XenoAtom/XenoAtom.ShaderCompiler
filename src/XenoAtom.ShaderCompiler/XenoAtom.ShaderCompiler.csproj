@@ -1,16 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!--<Import Project="$(MSBuildThisFileDirectory)XenoAtom.ShaderCompiler.targets" />-->
-
   <PropertyGroup>
     <OutputType>Library</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
-    <Nullable>enable</Nullable>
+    <TargetFramework>net11.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
-    <PublishAot>true</PublishAot>
     <!-- Enable AOT analyzers -->
     <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <DefineConstants>$(DefineConstants);SHADER_COMPILER_RUNTIME</DefineConstants>
   </PropertyGroup>
 
@@ -31,14 +28,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Remove="Test.vert.hlsl" />
-  </ItemGroup>
-
-  <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)../../img/XenoAtom.ShaderCompiler.png" Pack="true" PackagePath="/" />
     <None Include="$(MSBuildThisFileDirectory)../../readme.md" Pack="true" PackagePath="/" />
   </ItemGroup>
-
 
   <ItemGroup>
     <PackageReference Include="MinVer">
@@ -53,15 +45,4 @@
     <PackageReference Include="XenoAtom.Interop.libshaderc" />
   </ItemGroup>
 
-  <ItemGroup>
-    <VulkanHLSLShader Include="Test.vert.hlsl">
-      <Variations>default;v1=-DMACRO1;v2=-DMACRO2</Variations>
-    </VulkanHLSLShader>
-
-    <!--<VulkanHLSLShader Include="Test_special_variation.vert.hlsl">
-      <HintPath>Test.vert.hlsl</HintPath>
-      --><!--<FullPath>$(MSBuildThisFileDirectory)Test.vert.hlsl</FullPath>--><!--
-    </VulkanHLSLShader>-->
-
-  </ItemGroup>
 </Project>
