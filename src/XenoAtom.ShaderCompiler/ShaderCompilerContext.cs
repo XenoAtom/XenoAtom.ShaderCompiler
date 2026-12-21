@@ -287,7 +287,16 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                         outputFile = Path.ChangeExtension(inputFileName, defaultOutputExtension);
                     }
 
-                    WriteOutputs(shaderFile, span, outputFile, outputDepsPath, csFileToGenerate, hashOfOptions);
+                    try
+                    {
+                        WriteOutputs(shaderFile, span, outputFile, outputDepsPath, csFileToGenerate, hashOfOptions);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        WriteLines(output, [$"{inputFilePath}(1): error: Cannot write the output. {ex.Message}"]);
+                        return false;
+                    }
+
                     AddProcessedFile(shaderFile, outputKind, outputSpvPath, compiled: true);
                 }
             }

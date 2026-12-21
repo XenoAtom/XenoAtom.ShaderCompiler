@@ -238,7 +238,7 @@ public class ShaderCompilerAppTests
 
         // The options change, but the compiler stops before it writes the SPIR-V
         options.EntryPoint = "VSMain";
-        Assert.ThrowsExactly<IOException>(() => Run(options, app =>
+        var result = Run(options, app =>
         {
             var writeAllBytes = app.FileWriteAllBytes;
             app.FileWriteAllBytes = (path, content) =>
@@ -246,7 +246,9 @@ public class ShaderCompilerAppTests
                 if (path.EndsWith(".spv")) throw new IOException("Disk full");
                 writeAllBytes(path, content);
             };
-        }));
+        });
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.Contains("Test.vert.hlsl(1): error: Cannot write the output. Disk full", result.Output);
 
         AssertSuccess(Run(options));
         Assert.AreEqual("VSMain", GetEntryPoint(ReadSpv("Test.vert.hlsl")));
