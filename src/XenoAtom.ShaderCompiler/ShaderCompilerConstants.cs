@@ -11,6 +11,7 @@ namespace XenoAtom.ShaderCompiler
 
         /// <summary>
         /// The prefix, in a deps file, of a file that did not exist when an include was searched, and that would be used instead if it existed.
+        /// The last line contains only this prefix.
         /// </summary>
         public const char DepsMissingFilePrefix = '!';
 

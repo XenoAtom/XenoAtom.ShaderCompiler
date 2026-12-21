@@ -326,6 +326,80 @@ public class ShaderCompilerAppTests
     }
 
     [TestMethod]
+    public void OutputFileDoesNotMakeCacheUpToDate()
+    {
+        Write("Test.vert", "#version 450\nvoid main() { gl_Position = vec4(1.0); }\n");
+        var options = CreateBatch("Test.vert");
+        AssertSuccess(Run(options));
+        var outputFile = Path.Combine(_folder, "output.spv");
+
+        // The output file is written even if the batch is up-to-date
+        AssertSuccess(Run(options, app => app.OutputFile = outputFile));
+        Assert.IsTrue(File.Exists(outputFile));
+
+        options.TargetEnv = "vulkan1.3";
+        AssertSuccess(Run(options, app => app.OutputFile = outputFile));
+        AssertSuccess(Run(options));
+
+        CollectionAssert.AreEqual(File.ReadAllBytes(outputFile), ReadSpv("Test.vert"));
+    }
+
+    [TestMethod]
+    public void IncompleteDepsFileIsNotUsed()
+    {
+        Write("factor.hlsl", "#define FACTOR 1.0\n");
+        Write("Test.vert.hlsl", "#include \"factor.hlsl\"\nfloat4 main(float4 position : POSITION) : SV_POSITION { return position * FACTOR; }\n");
+        var options = CreateBatch("Test.vert.hlsl");
+        var result = Run(options, app =>
+        {
+            var writeAllBytes = app.FileWriteAllBytes;
+            app.FileWriteAllBytes = (path, content) =>
+            {
+                if (!path.EndsWith(".deps"))
+                {
+                    writeAllBytes(path, content);
+                    return;
+                }
+                writeAllBytes(path, content[..(content.AsSpan().IndexOf((byte)'\n') + 1)]);
+                throw new IOException("Disk full");
+            };
+        });
+        Assert.AreEqual(1, result.ExitCode);
+
+        File.Delete(Path.Combine(_folder, "factor.hlsl"));
+
+        Assert.AreEqual(1, Run(options).ExitCode);
+    }
+
+    [TestMethod]
+    public void TarIsKeptWhenAnotherKindCannotBeWritten()
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test.vert.hlsl");
+        options.OutputKind = "tar";
+        AssertSuccess(Run(options));
+
+        options.OutputKind = "tar.gz";
+        var result = Run(options, app => app.FileCreate = _ => throw new IOException("Disk full"));
+
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.Contains("Root.Shaders.tar.gz(1): error: Cannot write the archive. Disk full", result.Output);
+        Assert.IsTrue(File.Exists(GetTarFile("tar")));
+    }
+
+    [TestMethod]
+    public void IncludeIsRelativeToFileInCurrentDirectory()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, "nested"));
+        Write("nested/factor.hlsl", "#define FACTOR 1.0\n");
+        Write("nested/Test.vert.hlsl", "#include \"factor.hlsl\"\nfloat4 main(float4 position : POSITION) : SV_POSITION { return position * FACTOR; }\n");
+        var options = CreateBatch("nested/Test.vert.hlsl");
+        options.InputFiles[0].InputFilePath = "nested/Test.vert.hlsl";
+
+        AssertSuccess(Run(options));
+    }
+
+    [TestMethod]
     public void PreprocessingKeepsTar()
     {
         Write("Test.vert.hlsl", VertexShader);

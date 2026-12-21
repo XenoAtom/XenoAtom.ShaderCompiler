@@ -190,9 +190,9 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             }
 
             // An archive with a missing shader would look complete, so keep the previous one until all shaders compile
-            if (runResult == 0 && !_hasOnlyPreprocessedFile)
+            if (runResult == 0 && !_hasOnlyPreprocessedFile && !ProcessTar(output))
             {
-                ProcessTar();
+                runResult = 1;
             }
         }
         finally
@@ -213,10 +213,10 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
         return runResult;
     }
 
-    private void ProcessTar()
+    private bool ProcessTar(TextWriter output)
     {
         // Only supported in batch mode
-        if (CacheDirectory is null) return;
+        if (CacheDirectory is null) return true;
 
         // Collect all files to be included in the tar file
         var files = new List<(string RelativePath, string SourcePath)>();
@@ -243,6 +243,20 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
         var tarFile = Path.Combine(CacheDirectory, $"{(string.IsNullOrEmpty(RootNamespace) ? "" : $"{RootNamespace}.")}{ClassName}.tar");
         var tarGzFile = $"{tarFile}.gz";
 
+        if (files.Count > 0)
+        {
+            var archiveFile = outputKind == ShaderOutputKind.TarGz ? tarGzFile : tarFile;
+            try
+            {
+                WriteArchive(archiveFile, outputKind == ShaderOutputKind.TarGz, files);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                output.WriteLine($"{archiveFile}(1): error: Cannot write the archive. {ex.Message}");
+                return false;
+            }
+        }
+
         // Delete the archive of a previous run that is not generated anymore
         if (outputKind != ShaderOutputKind.Tar && FileExists(tarFile))
         {
@@ -253,15 +267,15 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             FileDelete(tarGzFile);
         }
 
-        if (files.Count == 0)
-        {
-            return;
-        }
+        return true;
+    }
 
+    private void WriteArchive(string outputFile, bool isCompressed, List<(string RelativePath, string SourcePath)> files)
+    {
         files.Sort((a, b) => string.CompareOrdinal(a.RelativePath, b.RelativePath));
 
         var archive = new MemoryStream();
-        if (outputKind == ShaderOutputKind.TarGz)
+        if (isCompressed)
         {
             using var gzipStream = new GZipStream(archive, CompressionLevel.Optimal, true);
             WriteTar(gzipStream, files);
@@ -273,7 +287,6 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
 
         // The same files give the same archive, so this comparison detects any change: a shader added, removed or compiled, or an archive not entirely written
         var content = archive.GetBuffer().AsSpan(0, (int)archive.Length);
-        var outputFile = outputKind == ShaderOutputKind.TarGz ? tarGzFile : tarFile;
         if (FileExists(outputFile) && content.SequenceEqual(File.ReadAllBytes(outputFile)))
         {
             return;

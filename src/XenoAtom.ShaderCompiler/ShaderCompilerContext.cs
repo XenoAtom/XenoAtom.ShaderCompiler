@@ -24,6 +24,9 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
     // A new version of the compiler can generate another output for the same input
     private static readonly string CompilerVersion = typeof(ShaderCompilerContext).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
 
+    // A deps file without this last line was not entirely written
+    private static readonly string DepsLastLine = ShaderCompilerConstants.DepsMissingFilePrefix.ToString();
+
     private readonly ShaderCompilerApp _app;
     private readonly HashSet<string> _includedFiles = new();
     private readonly HashSet<string> _missingIncludedFiles = new();
@@ -83,8 +86,8 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             csFileToGenerate = Path.Combine(_app.CacheCSharpDirectory!, shaderFile.OutputCSharpPath!);
         }
 
-        string? outputSpvPath = null;
-        if (shaderFile.OutputSpvPath != null)
+        var outputSpvPath = _app.OutputFile;
+        if (outputSpvPath == null && shaderFile.OutputSpvPath != null)
         {
             outputSpvPath = _app.CacheDirectory != null ? Path.Combine(_app.CacheDirectory, shaderFile.OutputSpvPath) : shaderFile.OutputSpvPath;
         }
@@ -95,7 +98,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             outputDepsPath = _app.CacheDirectory != null ? Path.Combine(_app.CacheDirectory, shaderFile.OutputDepsPath) : shaderFile.OutputDepsPath;
         }
 
-        var hashOfOptions = Hash(mergedOptions, shaderFile, csFileToGenerate != null);
+        var hashOfOptions = Hash(mergedOptions, shaderFile, outputSpvPath, csFileToGenerate != null);
         if (IsUpToDate(inputFilePath, outputSpvPath, outputDepsPath, csFileToGenerate, hashOfOptions))
         {
             AddProcessedFile(shaderFile, outputKind, outputSpvPath);
@@ -274,11 +277,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                 else
                 {
                     string outputFile;
-                    if (_app.OutputFile != null)
-                    {
-                        outputFile = _app.OutputFile;
-                    }
-                    else if (outputSpvPath != null)
+                    if (outputSpvPath != null)
                     {
                         outputFile = outputSpvPath;
                     }
@@ -335,7 +334,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
 
         // First entry in the deps file is the hash, the following entries are the include files, and the files that would be included instead if they existed
         var depsLines = _app.FileReadAllText(outputDepsPath).Split(["\r\n", "\r", "\n"], StringSplitOptions.RemoveEmptyEntries);
-        if (depsLines.Length == 0 || !Guid.TryParse(depsLines[0], out var guid) || guid != hashOfOptions)
+        if (depsLines.Length < 2 || depsLines[^1] != DepsLastLine || !Guid.TryParse(depsLines[0], out var guid) || guid != hashOfOptions)
         {
             return false;
         }
@@ -355,7 +354,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             return false;
         }
 
-        foreach (var includedFile in depsLines.AsSpan(1))
+        foreach (var includedFile in depsLines.AsSpan(1..^1))
         {
             if (includedFile.StartsWith(ShaderCompilerConstants.DepsMissingFilePrefix))
             {
@@ -425,6 +424,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             {
                 depsContentBuilder.Append(ShaderCompilerConstants.DepsMissingFilePrefix).AppendLine(missingFile);
             }
+            depsContentBuilder.AppendLine(DepsLastLine);
 
             _app.FileWriteAllBytes(depsFile, Encoding.UTF8.GetBytes(depsContentBuilder.ToString()));
         }
@@ -442,7 +442,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
     /// <summary>
     /// Calculates a hash of everything, apart from the content of the files, that has an influence on the outputs of a shader.
     /// </summary>
-    private Guid Hash(ShaderFileOptions mergedOptions, ShaderFile shaderFile, bool generateCSharp)
+    private Guid Hash(ShaderFileOptions mergedOptions, ShaderFile shaderFile, string? outputSpvPath, bool generateCSharp)
     {
         var hashOfOptions = mergedOptions.Hash(_xxHash128, _hashStream);
 
@@ -451,6 +451,8 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         AppendToHash(CompilerVersion);
         // Another file, even an older one, can take the place of the input for the same output
         AppendToHash(Path.Combine(_app.CurrentDirectory, shaderFile.InputFilePath));
+        // The deps file is the same with and without an explicit output file
+        AppendToHash(outputSpvPath);
         foreach (var includeDirectory in _allIncludeDirectories)
         {
             AppendToHash(includeDirectory);
@@ -578,11 +580,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         {
             if (type == shaderc_include_type.shaderc_include_type_relative)
             {
-                var includeDirectory = Path.GetDirectoryName(requestingSource);
-                if (string.IsNullOrEmpty(includeDirectory))
-                {
-                    includeDirectory = app.CurrentDirectory;
-                }
+                var includeDirectory = Path.Combine(app.CurrentDirectory, Path.GetDirectoryName(requestingSource) ?? string.Empty);
                 {
                     var includeFile = Path.GetFullPath(Path.Combine(includeDirectory, requestedSource));
                     if (app.FileExists(includeFile))

@@ -160,10 +160,16 @@ public class AppTests : VerifyBase
     public async Task TestOptimizationLevels()
     {
         var folder = GetOutputFolderForTest();
-        var input = Path.Combine(folder, "Test.vert.hlsl");
+        var input = Path.Combine(folder, "Test.frag");
+        // The copy of a structure with an array is optimized differently for the performance and for the size
         await File.WriteAllTextAsync(input, """
-            float Twice(float value) { return value * 2.0; }
-            float4 main(float4 position : POSITION) : SV_POSITION { return position * Twice(3.0); }
+            #version 450
+            layout(location = 0) in vec4 a;
+            layout(location = 0) out vec4 c;
+            layout(set = 0, binding = 0) uniform U { mat4 m[4]; vec4 w[8]; int n; } u;
+            struct S { vec4 x; vec4 y[8]; float z; };
+            S g(int i) { S s; s.x = a; s.y = u.w; s.z = float(i); return s; }
+            void main() { S s = g(u.n); S t = s; t.y[u.n] = a; c = t.y[1] + s.x * t.z; }
             """, TestContext.CancellationToken);
 
         var defaultLevel = await Compile([]);
@@ -174,7 +180,7 @@ public class AppTests : VerifyBase
         CollectionAssert.AreEqual(defaultLevel, performance);
         // Without optimization, the module keeps the function and the debug names
         Assert.IsGreaterThan(performance.Length, zero.Length);
-        Assert.IsLessThan(zero.Length, size.Length);
+        Assert.IsLessThan(performance.Length, size.Length);
 
         async Task<byte[]> Compile(string[] options)
         {
