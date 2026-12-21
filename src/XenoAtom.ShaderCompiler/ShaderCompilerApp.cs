@@ -190,7 +190,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             }
 
             // An archive with a missing shader would look complete, so keep the previous one until all shaders compile
-            if (runResult == 0 && !_hasOnlyPreprocessedFile && !ProcessTar(output))
+            if (runResult == 0 && !ProcessTar(output))
             {
                 runResult = 1;
             }
@@ -238,6 +238,12 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
                     throw GetCommandException("Error: Cannot mix tar and tar.gz files");
                 }
             }
+        }
+
+        // Nothing was compiled because the shaders were only preprocessed: this says nothing about the archive of a previous run
+        if (files.Count == 0 && _hasOnlyPreprocessedFile)
+        {
+            return true;
         }
 
         var tarFile = Path.Combine(CacheDirectory, $"{(string.IsNullOrEmpty(RootNamespace) ? "" : $"{RootNamespace}.")}{ClassName}.tar");
@@ -328,7 +334,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
     internal IEnumerable<string> GetAllIncludeDirectories() => IncludeDirectories.Concat(_batchIncludeDirectories);
 
     /// <summary>
-    /// Notifies that a file was only preprocessed: there is no SPIR-V to update an archive.
+    /// Notifies that a file was only preprocessed, without any output for an archive.
     /// </summary>
     internal void NotifyOnlyPreprocessedFile() => _hasOnlyPreprocessedFile = true;
 

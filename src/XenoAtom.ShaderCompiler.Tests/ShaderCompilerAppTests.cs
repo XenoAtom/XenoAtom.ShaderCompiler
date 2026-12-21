@@ -345,11 +345,16 @@ public class ShaderCompilerAppTests
     }
 
     [TestMethod]
-    public void IncompleteDepsFileIsNotUsed()
+    [DataRow("\n")]
+    [DataRow("!")]
+    public void IncompleteDepsFileIsNotUsed(string lastWritten)
     {
-        Write("factor.hlsl", "#define FACTOR 1.0\n");
+        // The local file is searched first, so the deps file lists a missing file after the include
+        Directory.CreateDirectory(Path.Combine(_folder, "include"));
+        Write("include/factor.hlsl", "#define FACTOR 1.0\n");
         Write("Test.vert.hlsl", "#include \"factor.hlsl\"\nfloat4 main(float4 position : POSITION) : SV_POSITION { return position * FACTOR; }\n");
         var options = CreateBatch("Test.vert.hlsl");
+        options.IncludeDirectories.Add("include");
         var result = Run(options, app =>
         {
             var writeAllBytes = app.FileWriteAllBytes;
@@ -360,13 +365,14 @@ public class ShaderCompilerAppTests
                     writeAllBytes(path, content);
                     return;
                 }
-                writeAllBytes(path, content[..(content.AsSpan().IndexOf((byte)'\n') + 1)]);
+                writeAllBytes(path, content[..(content.AsSpan().IndexOf((byte)lastWritten[0]) + 1)]);
                 throw new IOException("Disk full");
             };
         });
         Assert.AreEqual(1, result.ExitCode);
 
-        File.Delete(Path.Combine(_folder, "factor.hlsl"));
+        // The deps file ends before the missing file: nothing would tell that this one is now included
+        Write("factor.hlsl", "#error Found\n");
 
         Assert.AreEqual(1, Run(options).ExitCode);
     }
@@ -412,6 +418,14 @@ public class ShaderCompilerAppTests
         AssertSuccess(Run(options));
 
         CollectionAssert.AreEqual(content, File.ReadAllBytes(GetTarFile("tar")));
+
+        // The archive still contains the shaders that are compiled
+        options.CompilerMode = null;
+        options.InputFiles[0].CompilerMode = "preprocessor-only";
+        Write("Test2.vert.hlsl", VertexShader);
+        options.InputFiles.Add(CreateFile("Test2.vert.hlsl"));
+        AssertSuccess(Run(options));
+        CollectionAssert.AreEqual(new[] { "Test2.vert.hlsl.spv" }, ReadTar("tar"));
     }
 
     [TestMethod]

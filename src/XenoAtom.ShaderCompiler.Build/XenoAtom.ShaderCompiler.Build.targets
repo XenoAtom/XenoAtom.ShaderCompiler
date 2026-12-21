@@ -104,8 +104,14 @@
   <UsingTask AssemblyFile="$(_ShaderCompilerAssemblyTaskDll)" TaskName="XenoAtom.ShaderCompiler.Tasks.ShaderCompileTask" />
   <UsingTask AssemblyFile="$(_ShaderCompilerAssemblyTaskDll)" TaskName="XenoAtom.ShaderCompiler.Tasks.ShaderInitializeTask" />
 
-  <!-- This target gives the shaders added by another target what the evaluation of the project gives to the other ones -->
-  <Target Name="_ShaderCompileInitializeAddedItems" Condition="'@(ShaderCompile)' != ''">
+  <!-- This targets retrieves the input dependencies from previous run and creates the $(_ShaderCompilerOutputBatchFile) json batch file used by ShaderCompile target-->
+  <Target
+    Name="ShaderCompileRetrieveDependencies"
+    Condition="'@(ShaderCompile)' != ''"
+    Inputs="@(ShaderCompile)"
+    Outputs="__ShaderCompiler__force__run"
+  >
+    <!-- Give the shaders added by another target what the evaluation of the project gives to the other ones -->
     <ItemGroup>
       <ShaderCompile Condition="'%(ShaderCompile.ShaderCompile_RelativePath)' == ''">
         <_ShaderCompile_IsAdded>true</_ShaderCompile_IsAdded>
@@ -123,16 +129,7 @@
       <_ShaderCompile_CSharpFile Include="@(_ShaderCompile_CSharpFileAdded)"/>
       <AdditionalFiles Include="@(_ShaderCompile_CSharpFileAdded)" Visible="false"/>
     </ItemGroup>
-  </Target>
 
-  <!-- This targets retrieves the input dependencies from previous run and creates the $(_ShaderCompilerOutputBatchFile) json batch file used by ShaderCompile target-->
-  <Target
-    Name="ShaderCompileRetrieveDependencies"
-    Condition="'@(ShaderCompile)' != ''"
-    Inputs="@(ShaderCompile)"
-    Outputs="__ShaderCompiler__force__run"
-    DependsOnTargets="_ShaderCompileInitializeAddedItems"
-  >
     <ShaderInitializeTask
       CacheDirectory="$(_ShaderCompilerOutputDirectory)"
       CacheCSharpDirectory ="$(_ShaderCompilerOutputCSharpDirectory)"

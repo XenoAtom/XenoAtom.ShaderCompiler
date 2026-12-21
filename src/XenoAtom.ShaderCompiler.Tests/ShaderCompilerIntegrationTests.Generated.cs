@@ -109,37 +109,40 @@ public partial class ShaderCompilerIntegrationTests
     }
 
     [TestMethod]
-    [DataRow("csharp")]
-    [DataRow("content")]
-    public void ShaderAddedByTarget(string outputKind)
+    [DataRow("csharp", "PrepareForBuild")]
+    [DataRow("content", "PrepareForBuild")]
+    [DataRow("csharp", "ShaderCompileRetrieveDependencies")]
+    public void ShaderAddedByTarget(string outputKind, string beforeTarget)
     {
-        var project = ProjectContext.Create($"AddedByTarget_{outputKind}", $"""
+        // A shader of the project is needed for the targets of the package to run
+        var project = ProjectContext.Create($"AddedByTarget_{outputKind}_{beforeTarget}", $"""
             <PropertyGroup>
               <ShaderCompilerOption_output_kind>{outputKind}</ShaderCompilerOption_output_kind>
             </PropertyGroup>
-            <Target Name="AddShaders" BeforeTargets="PrepareForBuild">
+            <Target Name="AddShaders" BeforeTargets="{beforeTarget}">
               <ItemGroup>
-                <ShaderCompile Include="../AddedShaders/{outputKind}/Test1.vert.hlsl" Link="Folder/Test1.vert.hlsl"/>
-                <ShaderCompile Include="../AddedShaders/{outputKind}/Test2.vert.hlsl"/>
+                <ShaderCompile Include="../AddedShaders/{outputKind}_{beforeTarget}/Test1.vert.hlsl" Link="Folder/Test1.vert.hlsl"/>
+                <ShaderCompile Include="../AddedShaders/{outputKind}_{beforeTarget}/Test2.vert.hlsl"/>
               </ItemGroup>
             </Target>
             """);
-        project.WriteAllText($"../AddedShaders/{outputKind}/Test1.vert.hlsl", ShaderHlsl1);
-        project.WriteAllText($"../AddedShaders/{outputKind}/Test2.vert.hlsl", ShaderHlsl1);
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+        project.WriteAllText($"../AddedShaders/{outputKind}_{beforeTarget}/Test1.vert.hlsl", ShaderHlsl1);
+        project.WriteAllText($"../AddedShaders/{outputKind}_{beforeTarget}/Test2.vert.hlsl", ShaderHlsl1);
 
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
 
         if (outputKind == "content")
         {
             Assert.IsTrue(File.Exists(Path.Combine(project.GetBinaryFolder(), "Folder", "Test1.vert.hlsl.spv")));
-            Assert.IsTrue(File.Exists(Path.Combine(project.GetBinaryFolder(), "AddedShaders", outputKind, "Test2.vert.hlsl.spv")));
+            Assert.IsTrue(File.Exists(Path.Combine(project.GetBinaryFolder(), "AddedShaders", $"{outputKind}_{beforeTarget}", "Test2.vert.hlsl.spv")));
         }
         else
         {
             using var shaderLoaderContext = project.LoadAssembly();
             var type = shaderLoaderContext.LoadCompiledShaders();
             shaderLoaderContext.AssertShader(type.GetNestedType("Folder")!, "Test1_vert_hlsl");
-            shaderLoaderContext.AssertShader(type.GetNestedType("AddedShaders")!.GetNestedType(outputKind)!, "Test2_vert_hlsl");
+            shaderLoaderContext.AssertShader(type.GetNestedType("AddedShaders")!.GetNestedType($"{outputKind}_{beforeTarget}")!, "Test2_vert_hlsl");
         }
 
         project.BuildAndCheck(TaskExecutedWithNoCompile);

@@ -24,7 +24,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
     // A new version of the compiler can generate another output for the same input
     private static readonly string CompilerVersion = typeof(ShaderCompilerContext).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
 
-    // A deps file without this last line was not entirely written
+    // A deps file that doesn't end with this line, new line included, was not entirely written
     private static readonly string DepsLastLine = ShaderCompilerConstants.DepsMissingFilePrefix.ToString();
 
     private readonly ShaderCompilerApp _app;
@@ -333,8 +333,9 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         }
 
         // First entry in the deps file is the hash, the following entries are the include files, and the files that would be included instead if they existed
-        var depsLines = _app.FileReadAllText(outputDepsPath).Split(["\r\n", "\r", "\n"], StringSplitOptions.RemoveEmptyEntries);
-        if (depsLines.Length < 2 || depsLines[^1] != DepsLastLine || !Guid.TryParse(depsLines[0], out var guid) || guid != hashOfOptions)
+        var depsContent = _app.FileReadAllText(outputDepsPath);
+        var depsLines = depsContent.Split(["\r\n", "\r", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        if (depsLines.Length < 2 || !depsContent.EndsWith('\n') || depsLines[^1] != DepsLastLine || !Guid.TryParse(depsLines[0], out var guid) || guid != hashOfOptions)
         {
             return false;
         }
