@@ -6,5 +6,9 @@ project = "XenoAtom.ShaderCompiler.slnx"
 [github]
 user = "XenoAtom"
 repo = "XenoAtom.ShaderCompiler"
+[nuget]
+user = "xoofx"
+# Publish with NuGet trusted publishing (GitHub OIDC): no NUGET_TOKEN secret is needed.
+trusted_publishing = true
 [changelog]
 owners = ["xoofx"] # To avoid to be mentioned in the changelog
