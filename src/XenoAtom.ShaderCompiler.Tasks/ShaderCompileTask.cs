@@ -22,6 +22,11 @@ namespace XenoAtom.ShaderCompiler.Tasks
         [Required]
         public string? ShaderCompilerOutputMarkerFile { get; set; }
 
+        /// <summary>
+        /// The path of the dotnet executable that runs the compiler. By default, the one running the build or the one found in the PATH.
+        /// </summary>
+        public string? DotNetHostPath { get; set; }
+
         public override bool Execute()
         {
             if (!File.Exists(ShaderCompilerPath))
@@ -60,7 +65,13 @@ namespace XenoAtom.ShaderCompiler.Tasks
         {
             try
             {
-                var processStartInfo = new ProcessStartInfo("dotnet")
+                var dotnetHostPath = DotNetHostPath;
+                if (string.IsNullOrEmpty(dotnetHostPath))
+                {
+                    dotnetHostPath = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
+                }
+
+                var processStartInfo = new ProcessStartInfo(string.IsNullOrEmpty(dotnetHostPath) ? "dotnet" : dotnetHostPath)
                 {
                     Arguments = $"exec \"{ShaderCompilerPath}\" --batch \"{batchFile}\"",
                     RedirectStandardInput = true,
@@ -71,7 +82,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
                     WorkingDirectory = Environment.CurrentDirectory // Path of the current project
                 };
 
-                var process = new Process()
+                using var process = new Process()
                 {
                     EnableRaisingEvents = true,
                     StartInfo = processStartInfo
@@ -106,6 +117,11 @@ namespace XenoAtom.ShaderCompiler.Tasks
 
                 process.WaitForExit();
 
+                if (process.ExitCode != 0 && !Log.HasLoggedErrors)
+                {
+                    Log.LogError($"The shader compiler failed with the exit code {process.ExitCode}");
+                }
+
                 return process.ExitCode == 0;
             }
             catch (System.Exception ex)
@@ -123,15 +139,16 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 var path = match.Groups["path"].Value;
                 var line = match.Groups["line"].Value;
                 var lineNumber = int.Parse(line);
+                var columnNumber = match.Groups["column"].Success ? int.Parse(match.Groups["column"].Value) : 1;
                 var kind = match.Groups["kind"].Value;
                 var errorMessage = match.Groups["message"].Value;
                 if (kind == "error")
                 {
-                    Log.LogError(null, null, null, path, lineNumber, 1, lineNumber, 1, errorMessage);
+                    Log.LogError(null, null, null, path, lineNumber, columnNumber, lineNumber, columnNumber, errorMessage);
                 }
                 else
                 {
-                    Log.LogWarning(null, null, null, path, lineNumber, 1, lineNumber, 1, errorMessage);
+                    Log.LogWarning(null, null, null, path, lineNumber, columnNumber, lineNumber, columnNumber, errorMessage);
                 }
             }
             else
@@ -140,6 +157,6 @@ namespace XenoAtom.ShaderCompiler.Tasks
             }
         }
 
-        private static readonly Regex MatchWarningOrError = new Regex(@"(?<path>.*?)\((?<line>\d+)\): (?<kind>error|warning): (?<message>.*)");
+        private static readonly Regex MatchWarningOrError = new Regex(@"(?<path>.*?)\((?<line>\d+)(,(?<column>\d+))?\): (?<kind>error|warning): (?<message>.*)");
     }
 }

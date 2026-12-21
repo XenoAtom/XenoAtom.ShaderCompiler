@@ -381,6 +381,27 @@ public partial class ShaderCompilerIntegrationTests
             return project;
         }
 
+        /// <summary>
+        /// Creates a test project, without any file of a previous run.
+        /// </summary>
+        public static ProjectContext Create(string projectName, string content = "")
+        {
+            var projectFolder = Path.Combine(AppContext.BaseDirectory, ProjectsFolder, projectName);
+            if (Directory.Exists(projectFolder))
+            {
+                Directory.Delete(projectFolder, true);
+            }
+            Directory.CreateDirectory(projectFolder);
+
+            var project = new ProjectContext(projectName);
+            project.WriteAllText($"{projectName}.csproj", $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                {content}
+                </Project>
+                """);
+            return project;
+        }
+
         public ProjectBuildResult Build(params string[] arguments)
         {
             var logFile = Path.Combine(_projectFolder, "obj", "test_build.log");
@@ -429,7 +450,8 @@ public partial class ShaderCompilerIntegrationTests
 
         public void WriteAllText(string relativePath, string content)
         {
-            var path = Path.Combine(_projectFolder, relativePath);
+            var path = Path.GetFullPath(Path.Combine(_projectFolder, relativePath));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, content);
         }
 

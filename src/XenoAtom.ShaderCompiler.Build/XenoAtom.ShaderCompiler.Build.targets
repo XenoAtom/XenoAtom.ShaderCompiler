@@ -23,12 +23,11 @@
          tesc.hlsl
          tese
          tese.hlsl -->
-    <ShaderCompileDefaultExtensions Condition="'$(ShaderCompileDefaultExtensions)' == ''">**/*.vert;**/*.vert.hlsl;**/*.frag;**/*.frag.hlsl;**/*.comp;**/*.comp.hlsl;**/*.geom;**/*.geom;**/*.geom.hlsl;**/*.tesc;**/*.tesc.hlsl;**/*.tese;**/*.tese.hlsl</ShaderCompileDefaultExtensions>
-    <ShaderCompileCustomExtensions Condition="'$(ShaderCompileDefaultExtensions)' == ''"></ShaderCompileCustomExtensions>
+    <ShaderCompileDefaultExtensions Condition="'$(ShaderCompileDefaultExtensions)' == ''">**/*.vert;**/*.vert.hlsl;**/*.frag;**/*.frag.hlsl;**/*.comp;**/*.comp.hlsl;**/*.geom;**/*.geom.hlsl;**/*.tesc;**/*.tesc.hlsl;**/*.tese;**/*.tese.hlsl</ShaderCompileDefaultExtensions>
     <_ShaderCompileDefaultExtensions>$(ShaderCompileDefaultExtensions);$(ShaderCompileCustomExtensions)</_ShaderCompileDefaultExtensions>
 
     <_ShaderCompilerOutputDirectoryName>ShaderCompiler</_ShaderCompilerOutputDirectoryName>
-    <_ShaderCompilerOutputDirectory>$(ProjectDir)$(IntermediateOutputPath)$(_ShaderCompilerOutputDirectoryName)\</_ShaderCompilerOutputDirectory>
+    <_ShaderCompilerOutputDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(_ShaderCompilerOutputDirectoryName)'))</_ShaderCompilerOutputDirectory>
     <_ShaderCompilerOutputCSharpDirectory>$(_ShaderCompilerOutputDirectory)cs\</_ShaderCompilerOutputCSharpDirectory>
     <_ShaderCompilerOutputMarkerFile>$(_ShaderCompilerOutputDirectory)ShaderCompiler_output.txt</_ShaderCompilerOutputMarkerFile>
     <_ShaderCompilerOutputBatchFile>$(_ShaderCompilerOutputDirectory)ShaderCompile_input.json</_ShaderCompilerOutputBatchFile>
@@ -75,20 +74,19 @@
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="ShaderCompilerOption_output_kind"/>
 
     <ShaderCompile Update="@(ShaderCompile)">
-      <ShaderCompile_RelativePathCSharp>$([MSBuild]::ValueOrDefault('%(Link)', '%(RelativeDir)%(Filename)%(Extension).cs'))</ShaderCompile_RelativePathCSharp>
+      <ShaderCompile_RelativePathCSharp>$([MSBuild]::ValueOrDefault('%(Link)', '%(RelativeDir)%(Filename)%(Extension)')).cs</ShaderCompile_RelativePathCSharp>
       <ShaderCompilerOption_output_kind>$([MSBuild]::ValueOrDefault('%(ShaderCompilerOption_output_kind)', '$(ShaderCompilerOption_output_kind)'))</ShaderCompilerOption_output_kind>
     </ShaderCompile>
 
-    <_ShaderCompile_CSharpFile Include="@(ShaderCompile->'$(_ShaderCompilerOutputCSharpDirectory)%(RelativeDir)%(Filename)%(Extension).cs')">
+    <!-- Only the C# files that are really generated: a missing input would make the C# compiler run at every build -->
+    <_ShaderCompile_CSharp Include="@(ShaderCompile->WithMetadataValue('ShaderCompile_SourceGenerator', 'true')->WithMetadataValue('ShaderCompilerOption_output_kind', 'csharp'))"/>
+    <_ShaderCompile_CSharpFile Include="@(_ShaderCompile_CSharp->'$(_ShaderCompilerOutputCSharpDirectory)%(ShaderCompile_RelativePathCSharp)')">
       <!--The link is used to workaround an issue that shows otherwise empty folders from obj/-->
       <Link>%(ShaderCompile_RelativePathCSharp)</Link>
     </_ShaderCompile_CSharpFile>
 
     <!-- Create additional files items used by the Roslyn Source Generator -->
     <AdditionalFiles Include="@(_ShaderCompile_CSharpFile)" Visible="false"/>
-
-    <!-- Make sure that the output marker file is added as an additional file in order to detect when the compiler ran --><!--
-    <AdditionalFiles Include="$(_ShaderCompilerOutputMarkerFile)" Visible="false"/>-->
   </ItemGroup>
 
   <!-- ****************************************************************************  -->
@@ -104,13 +102,12 @@
     Inputs="@(ShaderCompile)"
     Outputs="__ShaderCompiler__force__run"
   >
-    <!--<Message Importance="High" Text="Reading @(ShaderCompile)"/>-->
-
     <ShaderInitializeTask
       CacheDirectory="$(_ShaderCompilerOutputDirectory)"
       CacheCSharpDirectory ="$(_ShaderCompilerOutputCSharpDirectory)"
       BatchFile="$(_ShaderCompilerOutputBatchFile)"
       InputShaderFiles="@(ShaderCompile)"
+      ShaderCompilerOutputMarkerFile="$(_ShaderCompilerOutputMarkerFile)"
 
       ShaderCompilerGlobalOption_include_directory="@(ShaderCompilerGlobalOption_include_directory)"
       ShaderCompilerGlobalOption_root_namespace="$(ShaderCompilerGlobalOption_root_namespace)"
@@ -151,8 +148,6 @@
       <_ShaderCompile_IncludeDependencies Include="%(ShaderCompileOutput.ShaderCompile_IncludeDependencies)"/>
       <FileWrites Include="$(_ShaderCompilerOutputBatchFile)"/>
     </ItemGroup>
-
-    <!--<Message Importance="High" Text="ShaderCompileOutput %(ShaderCompileOutput.Identity) %(ShaderCompileOutput.ShaderCompile_PathDeps) %(ShaderCompileOutput.ShaderCompile_IncludeDependencies)"/>-->
   </Target>
 
   <!-- This targets compiles shader files based on the $(_ShaderCompilerOutputBatchFile) json batch file -->
@@ -165,17 +160,19 @@
     BeforeTargets="PreBuildEvent"
     >
     <!-- We plug before PreBuildEvent as PrepareForBuild is supposed to create intermediate folders -->
-    <!--<Message Importance="High" Text="ShaderCompiler running on @(ShaderCompileOutput)"/>-->
     <ShaderCompileTask
       BatchFile="$(_ShaderCompilerOutputBatchFile)"
       ShaderCompilerPath="$(_ShaderCompilerMainDll)"
-      ShaderCompilerOutputMarkerFile = "$(_ShaderCompilerOutputMarkerFile)"
+      ShaderCompilerOutputMarkerFile="$(_ShaderCompilerOutputMarkerFile)"
+      DotNetHostPath="$(DOTNET_HOST_PATH)"
       />
 
     <ItemGroup>
       <FileWrites Include="$(_ShaderCompilerOutputMarkerFile)"/>
       <FileWrites Include="@(ShaderCompileOutput)"/>
       <FileWrites Include="@(ShaderCompileOutput->'%(ShaderCompile_PathDeps)')"/>
+      <FileWrites Include="@(_ShaderCompile_CSharpFile)"/>
+      <FileWrites Include="@(ShaderContentFiles)"/>
     </ItemGroup>
   </Target>
 

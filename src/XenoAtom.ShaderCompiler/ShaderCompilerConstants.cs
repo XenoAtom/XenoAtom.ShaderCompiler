@@ -7,8 +7,6 @@ namespace XenoAtom.ShaderCompiler
 {
     internal static class ShaderCompilerConstants
     {
-        public const string ShaderCompilerBatchFileName = "ShaderCompile_input.json";
-
         public const string ShaderCompilerTrackingName = "ShaderCompileFilesProvider";
 
         // Internal option
@@ -18,7 +16,6 @@ namespace XenoAtom.ShaderCompiler
         public const string ShaderCompile_PathDeps = nameof(ShaderCompile_PathDeps);
         public const string ShaderCompile_SourceFile = nameof(ShaderCompile_SourceFile);
         public const string ShaderCompile_SourceGenerator = nameof(ShaderCompile_SourceGenerator);
-        public const string ShaderCompile_PathCSharp = nameof(ShaderCompile_PathCSharp);
         public const string ShaderCompile_RelativePathCSharp = nameof(ShaderCompile_RelativePathCSharp);
         public const string ShaderCompile_IncludeDependencies = nameof(ShaderCompile_IncludeDependencies);
 
@@ -43,7 +40,6 @@ namespace XenoAtom.ShaderCompiler
         public const string ShaderCompilerOption_auto_map_locations = "auto-map-locations";
         public const string ShaderCompilerOption_auto_bind_uniforms = "auto-bind-uniforms";
         public const string ShaderCompilerOption_hlsl_iomap = "hlsl-iomap";
-        public const string ShaderCompilerOption_output_file = "output-file";
         public const string ShaderCompilerOption_defines = "defines";
     }
 }

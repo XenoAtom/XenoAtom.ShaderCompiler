@@ -22,12 +22,8 @@ namespace XenoAtom.ShaderCompiler.SourceGen
         public const string BuildPropertyShaderClassName = "build_property." + nameof(ShaderCompilerConstants.ShaderCompilerGlobalOption_class_name);
         public const string BuildPropertyTestEmptySourceGenerator = "build_property." + nameof(ShaderCompilerConstants.ShaderCompilerGlobalOption_test_empty_source_generator);
 
-
-        //public const string LogPath = "C:\\code\\XenoAtom\\XenoAtom.ShaderCompiler\\src\\XenoAtom.ShaderCompiler.Tests\\obj\\Debug\\net8.0\\ShaderCompiler_SourceGenerator.log";
-
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
-            //File.AppendAllText(LogPath, "Called\n");
             var filesProvider = context.AdditionalTextsProvider.Combine(context.AnalyzerConfigOptionsProvider).Select(
                     ((AdditionalText, AnalyzerConfigOptionsProvider) tuple, CancellationToken cancellationToken) =>
                     {
@@ -58,7 +54,7 @@ namespace XenoAtom.ShaderCompiler.SourceGen
                             if (!analyzerConfigOptions.GlobalOptions.TryGetValue(BuildPropertyTestEmptySourceGenerator, out var testEmptySourceGen) ||
                                 !string.Equals(testEmptySourceGen, "true", StringComparison.OrdinalIgnoreCase))
                             {
-                                sourceText = additionalText.GetText();
+                                sourceText = additionalText.GetText(cancellationToken);
                             }
                             // We generate an empty file if the sourceText is null
                             // This happens when the IDE hasn't built anything, but we still want to generate a file with accessible properties for the shaders.
@@ -76,7 +72,8 @@ namespace XenoAtom.ShaderCompiler.SourceGen
             {
                 if (nameAndContent.Item1 != null && nameAndContent.Item2 != null)
                 {
-                    spc.AddSource(nameAndContent.Item1, nameAndContent.Item2);
+                    // A shader that is not below the folder of the project has `..` in its path, which is not allowed in the name of a generated file
+                    spc.AddSource(nameAndContent.Item1.Replace("..", "_"), nameAndContent.Item2);
                 }
             });
         }

@@ -1,0 +1,251 @@
+// Copyright (c) Alexandre Mutel. All rights reserved.
+// Licensed under the BSD-Clause 2 license.
+// See license.txt file in the project root for full license information.
+
+using System.Formats.Tar;
+
+namespace XenoAtom.ShaderCompiler.Tests;
+
+/// <summary>
+/// Tests of the MSBuild integration on projects created by the tests.
+/// </summary>
+public partial class ShaderCompilerIntegrationTests
+{
+    private const string ShaderWithoutStage = """
+                                              float4 main(float2 pos : POSITION) : SV_POSITION
+                                              {
+                                                  return float4(pos, 0, 1);
+                                              }
+                                              """;
+
+    private const string ShaderGeom1 = """
+                                       #version 450
+                                       layout(triangles) in;
+                                       layout(triangle_strip, max_vertices = 3) out;
+                                       void main()
+                                       {
+                                           for (int i = 0; i < 3; i++)
+                                           {
+                                               gl_Position = gl_in[i].gl_Position;
+                                               EmitVertex();
+                                           }
+                                           EndPrimitive();
+                                       }
+                                       """;
+
+    [TestMethod]
+    [DataRow("LinkedShader", """Link="Linked/Test.vert.hlsl" """, "Linked")]
+    [DataRow("ShaderOutsideOfProject", "", "_", "LinkedShaders_ShaderOutsideOfProject")]
+    public void ShaderOfAnotherFolder(string projectName, string attributes, params string[] expectedTypes)
+    {
+        var project = ProjectContext.Create(projectName, $"""
+            <ItemGroup>
+              <ShaderCompile Include="../LinkedShaders_{projectName}/Test.vert.hlsl" {attributes}/>
+            </ItemGroup>
+            """);
+        project.WriteAllText($"../LinkedShaders_{projectName}/Test.vert.hlsl", ShaderHlsl1);
+
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+
+        using (var shaderLoaderContext = project.LoadAssembly())
+        {
+            var type = shaderLoaderContext.LoadCompiledShaders();
+            foreach (var expectedType in expectedTypes)
+            {
+                type = type.GetNestedType(expectedType);
+                Assert.IsNotNull(type, $"The type `{expectedType}` was not found");
+            }
+            shaderLoaderContext.AssertShader(type, "Test_vert_hlsl");
+        }
+
+        project.BuildAndCheck(TaskExecutedWithNoCompile);
+    }
+
+    [TestMethod]
+    public void GeometryShader()
+    {
+        var project = ProjectContext.Create("GeometryShader");
+        project.WriteAllText("Test.geom", ShaderGeom1);
+
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+
+        using var shaderLoaderContext = project.LoadAssembly();
+        shaderLoaderContext.AssertShader(shaderLoaderContext.LoadCompiledShaders(), "Test_geom");
+    }
+
+    [TestMethod]
+    public void ShaderStagePerItem()
+    {
+        var project = ProjectContext.Create("ShaderStagePerItem", """
+            <ItemGroup>
+              <ShaderCompile Include="Test.hlsl" ShaderCompilerOption_shader_stage="vertex"/>
+            </ItemGroup>
+            """);
+        project.WriteAllText("Test.hlsl", ShaderWithoutStage);
+
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+    }
+
+    [TestMethod]
+    public void MissingStageIsReportedAsBuildError()
+    {
+        var project = ProjectContext.Create("MissingStage", """<ItemGroup><ShaderCompile Include="Test.hlsl"/></ItemGroup>""");
+        project.WriteAllText("Test.hlsl", ShaderWithoutStage);
+
+        var result = project.Build();
+
+        Assert.IsFalse(result.Success, "The build should have failed");
+        Assert.HasCount(1, result.Diagnostics, result.Output);
+        Assert.Contains("Test.hlsl(1,1): error: Stage not specified", result.Diagnostics[0]);
+    }
+
+    [TestMethod]
+    public void InvalidOutputKindPerItemIsReportedAsBuildError()
+    {
+        var project = ProjectContext.Create("InvalidOutputKind", """<ItemGroup><ShaderCompile Update="Test.vert.hlsl" ShaderCompilerOption_output_kind="unknown"/></ItemGroup>""");
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+
+        var result = project.Build();
+
+        Assert.IsFalse(result.Success, "The build should have failed");
+        Assert.Contains("Invalid output kind `unknown`", result.Output);
+        Assert.DoesNotContain("MSB4018", result.Output); // The task must not throw
+    }
+
+    [TestMethod]
+    public void OlderTargetFrameworks()
+    {
+        var project = ProjectContext.Create("OlderTargetFrameworks", """
+            <PropertyGroup>
+              <TargetFramework></TargetFramework>
+              <TargetFrameworks>net8.0;netstandard2.0</TargetFrameworks>
+              <Nullable>disable</Nullable>
+              <ImplicitUsings>disable</ImplicitUsings>
+            </PropertyGroup>
+            """);
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+        // Fails to compile if the shader is not accessible with the type expected for the target framework
+        project.WriteAllText("Usage.cs", """
+            public static class Usage
+            {
+            #if NET8_0
+                public static System.ReadOnlySpan<byte> Shader => OlderTargetFrameworks.CompiledShaders.Test_vert_hlsl;
+            #else
+                public static byte[] Shader => OlderTargetFrameworks.CompiledShaders.Test_vert_hlsl;
+            #endif
+            }
+            """);
+
+        var result = project.Build();
+
+        Assert.IsTrue(result.Success, result.Output);
+        foreach (var targetFramework in new[] { "net8.0", "netstandard2.0" })
+        {
+            var csFile = Path.Combine(project.ProjectFolder, "obj", "Debug", targetFramework, "ShaderCompiler", "cs", "Test.vert.hlsl.cs");
+            Assert.IsTrue(File.Exists(csFile), $"The file `{csFile}` was not found");
+        }
+    }
+
+    [TestMethod]
+    public void ArtifactsOutput()
+    {
+        var project = ProjectContext.Create("ArtifactsOutput");
+        project.WriteAllText("Directory.Build.props", """
+            <Project>
+              <Import Project="../Directory.Build.props"/>
+              <PropertyGroup>
+                <ArtifactsPath>$(MSBuildThisFileDirectory)bin/artifacts</ArtifactsPath>
+              </PropertyGroup>
+            </Project>
+            """);
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+        var spvFile = Path.Combine(project.ProjectFolder, "bin", "artifacts", "obj", "ArtifactsOutput", "debug", "ShaderCompiler", "Test.vert.hlsl.spv");
+        Assert.IsTrue(File.Exists(spvFile), $"The file `{spvFile}` was not found");
+
+        project.BuildAndCheck(TaskExecutedWithNoCompile);
+    }
+
+    [TestMethod]
+    [DataRow("spv", "Test.vert.hlsl.spv", true)]
+    [DataRow("deps", "Test.vert.hlsl.deps", true)]
+    [DataRow("cs", "cs/Test.vert.hlsl.cs", true)]
+    [DataRow("tar", "MissingOutput_tar.CompiledShaders.tar", false)]
+    public void MissingOutputIsGeneratedAgain(string name, string output, bool isCSharp)
+    {
+        var project = ProjectContext.Create($"MissingOutput_{name}", isCSharp ? "" : "<PropertyGroup><ShaderCompilerOption_output_kind>tar</ShaderCompilerOption_output_kind></PropertyGroup>");
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+
+        var outputFile = Path.Combine(project.GetShaderCompilerIntermediateOutputFolder(), output);
+        Assert.IsTrue(File.Exists(outputFile), $"The file `{outputFile}` was not found");
+        File.Delete(outputFile);
+
+        var result = project.Build();
+        Assert.IsTrue(result.Success, result.Output);
+        Assert.Contains("ShaderCompileTask", result.Tasks);
+        Assert.IsTrue(File.Exists(outputFile), $"The file `{outputFile}` was not generated again");
+
+        project.BuildAndCheck(TaskExecutedWithNoCompile);
+    }
+
+    [TestMethod]
+    public void OnlyChangedShaderIsCompiledAgain()
+    {
+        var project = ProjectContext.Create("OnlyChangedShader");
+        project.WriteAllText("Test1.vert.hlsl", ShaderHlsl1);
+        project.WriteAllText("Test2.vert.hlsl", ShaderHlsl1);
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+        var spvFile1 = Path.Combine(project.GetShaderCompilerIntermediateOutputFolder(), "Test1.vert.hlsl.spv");
+        var spvFile2 = Path.Combine(project.GetShaderCompilerIntermediateOutputFolder(), "Test2.vert.hlsl.spv");
+        var time1 = File.GetLastWriteTimeUtc(spvFile1);
+        var time2 = File.GetLastWriteTimeUtc(spvFile2);
+
+        project.WriteAllText("Test2.vert.hlsl", ShaderHlsl2);
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+        Assert.AreEqual(time1, File.GetLastWriteTimeUtc(spvFile1));
+        Assert.AreNotEqual(time2, File.GetLastWriteTimeUtc(spvFile2));
+
+        // The options are inputs too
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile, "-p:ShaderCompilerOption_defines=NEW_DEFINE");
+        Assert.AreNotEqual(time1, File.GetLastWriteTimeUtc(spvFile1));
+        project.BuildAndCheck(TaskExecutedWithNoCompile, "-p:ShaderCompilerOption_defines=NEW_DEFINE");
+    }
+
+    [TestMethod]
+    public void RemovedShaderIsRemovedFromTar()
+    {
+        var project = ProjectContext.Create("RemovedShader", "<PropertyGroup><ShaderCompilerOption_output_kind>tar</ShaderCompilerOption_output_kind></PropertyGroup>");
+        project.WriteAllText("Test1.vert.hlsl", ShaderHlsl1);
+        project.WriteAllText("Test2.vert.hlsl", ShaderHlsl1);
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+
+        File.Delete(Path.Combine(project.ProjectFolder, "Test1.vert.hlsl"));
+        var result = project.Build();
+
+        Assert.IsTrue(result.Success, result.Output);
+        using var reader = new TarReader(File.OpenRead(Path.Combine(project.GetBinaryFolder(), "RemovedShader.CompiledShaders.tar")));
+        Assert.AreEqual("Test2.vert.hlsl.spv", reader.GetNextEntry()?.Name);
+        Assert.IsNull(reader.GetNextEntry());
+    }
+
+    [TestMethod]
+    [DataRow("csharp")]
+    [DataRow("tar.gz")]
+    [DataRow("content")]
+    public void CleanDeletesOutputs(string outputKind)
+    {
+        var project = ProjectContext.Create($"Clean_{outputKind}", $"<PropertyGroup><ShaderCompilerOption_output_kind>{outputKind}</ShaderCompilerOption_output_kind></PropertyGroup>");
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+        // The files to clean must also be tracked by a build that doesn't compile anything
+        project.BuildAndCheck(TaskExecutedWithNoCompile);
+
+        var result = project.Build("-t:Clean");
+
+        Assert.IsTrue(result.Success, result.Output);
+        var files = Directory.GetFiles(project.GetShaderCompilerIntermediateOutputFolder(), "*", SearchOption.AllDirectories);
+        Assert.IsEmpty(files, string.Join(", ", files));
+    }
+}

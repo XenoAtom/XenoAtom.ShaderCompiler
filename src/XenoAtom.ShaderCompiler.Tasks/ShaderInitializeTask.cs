@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text.Json.Serialization;
 using System.Text.Json;
 using Microsoft.Build.Framework;
@@ -26,6 +27,11 @@ namespace XenoAtom.ShaderCompiler.Tasks
 
         [Required]
         public ITaskItem[]? InputShaderFiles { get; set; }
+
+        /// <summary>
+        /// The file created by <see cref="ShaderCompileTask"/> when the outputs are up-to-date. It is deleted if an output is missing.
+        /// </summary>
+        public string? ShaderCompilerOutputMarkerFile { get; set; }
 
         public ITaskItem[]? ShaderCompilerGlobalOption_include_directory { get; set; }
 
@@ -105,6 +111,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 CacheCSharpDirectory = CacheCSharpDirectory,
                 GenerateDepsFile = true,
                 Incremental = true,
+                CompilerVersion = typeof(ShaderInitializeTask).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
 
                 RootNamespace = ToStringOpt(ShaderCompilerGlobalOption_root_namespace),
                 ClassName = ToStringOpt(ShaderCompilerGlobalOption_class_name),
@@ -147,6 +154,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
             ShaderOutputKind? tarOutput = null;
 
             var depsBuilder = new StringBuilder();
+            var hasMissingOutput = false;
 
             for (var i = 0; i < InputShaderFiles!.Length; i++)
             {
@@ -155,7 +163,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
 
                 var relativeOutputPath = string.IsNullOrEmpty(inputItem.GetMetadata("Link"))
                     ? $"{inputItem.GetMetadata("RelativeDir")}{inputItem.GetMetadata("Filename")}{inputItem.GetMetadata("Extension")}"
-                    : inputItem.GetMetadata("Link");
+                    : NormalizePath(inputItem.GetMetadata("Link"));
 
                 var relativeDepsPath = $"{relativeOutputPath}.deps";
                 var relativeSpvPath = $"{relativeOutputPath}.spv";
@@ -180,6 +188,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
                     OptimizationLevel = ToStringOpt(inputItem.GetMetadata(nameof(ShaderCompilerOption_optimization_level))),
                     InvertY = ToBool(inputItem.GetMetadata(nameof(ShaderCompilerOption_invert_y))),
                     TargetEnv = ToStringOpt(inputItem.GetMetadata(nameof(ShaderCompilerOption_target_env))),
+                    ShaderStage = ToStringOpt(inputItem.GetMetadata(nameof(ShaderCompilerOption_shader_stage))),
                     TargetSpv = ToStringOpt(inputItem.GetMetadata(nameof(ShaderCompilerOption_target_spv))),
                     GeneratedDebug = ToBool(inputItem.GetMetadata(nameof(ShaderCompilerOption_generate_debug))),
                     Hlsl16BitTypes = ToBool(inputItem.GetMetadata(nameof(ShaderCompilerOption_hlsl_16bit_types))),
@@ -194,8 +203,10 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 var outputKind = baseOutputKind;
                 if (!string.IsNullOrEmpty(shaderFile.OutputKind) && !TryParseOutputKind(shaderFile.OutputKind, out outputKind))
                 {
-                    continue;
+                    return false;
                 }
+
+                hasMissingOutput |= !File.Exists(spvPath) || !File.Exists(depsPath);
 
                 if (outputKind == ShaderOutputKind.CSharp)
                 {
@@ -204,8 +215,8 @@ namespace XenoAtom.ShaderCompiler.Tasks
 
                     if (isSourceGenerate)
                     {
-                        var relativeCSharpPath = inputItem.GetMetadata("ShaderCompile_RelativePathCSharp");
-                        shaderFile.OutputCsPath = relativeCSharpPath;
+                        shaderFile.OutputCsPath = NormalizePath(inputItem.GetMetadata(ShaderCompilerConstants.ShaderCompile_RelativePathCSharp));
+                        hasMissingOutput |= !File.Exists(Path.Combine(CacheCSharpDirectory!, shaderFile.OutputCsPath));
                     }
                 }
                 else if (outputKind == ShaderOutputKind.Content)
@@ -269,6 +280,14 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 taskItem.SetMetadata("Link", tarFileName);
                 taskItem.SetMetadata("CopyToOutputDirectory", "PreserveNewest");
                 contentFiles.Add(taskItem);
+
+                hasMissingOutput |= !File.Exists(tarFilePath);
+            }
+
+            // Without the marker file, the target ShaderCompile is not up-to-date
+            if (hasMissingOutput && File.Exists(ShaderCompilerOutputMarkerFile))
+            {
+                File.Delete(ShaderCompilerOutputMarkerFile!);
             }
 
             shaderGlobalOptions.InputFiles.Sort((a, b) => string.Compare(a.InputFilePath, b.InputFilePath, System.StringComparison.Ordinal));
@@ -374,6 +393,11 @@ namespace XenoAtom.ShaderCompiler.Tasks
         }
 
         private static string? ToStringOpt(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
+        /// <summary>
+        /// Metadata are not normalized by MSBuild, while a backslash is a valid character of a file name on Unix.
+        /// </summary>
+        private static string NormalizePath(string path) => Path.DirectorySeparatorChar == '/' ? path.Replace('\\', '/') : path;
 
         private static bool? ToBool(string? value)
         {

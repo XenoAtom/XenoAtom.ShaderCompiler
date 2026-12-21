@@ -71,6 +71,13 @@ namespace XenoAtom.ShaderCompiler
         [JsonPropertyName("incremental")]
         public bool Incremental { get; set; }
 
+        /// <summary>
+        /// Gets or sets the version of the compiler that this file was generated for. It is not used by the compiler:
+        /// it makes the content of the file change, and the shaders compile again, when the build integration is updated.
+        /// </summary>
+        [JsonPropertyName("compiler-version")]
+        public string? CompilerVersion { get; set; }
+
 #if SHADER_COMPILER_RUNTIME
         /// <summary>
         /// Creates a runtime instance of <see cref="ShaderGlobalOptions"/> from this instance.

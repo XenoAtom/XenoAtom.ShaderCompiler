@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ShaderCompilerGlobalOption_include_directory Include="../Shared"/>
     <ShaderCompile Update="Test.vert.hlsl">
-      <ShaderCompileOptions_defines>TEST_NO_INCLUDE</ShaderCompileOptions_defines>
+      <ShaderCompilerOption_defines>TEST_NO_INCLUDE</ShaderCompilerOption_defines>
     </ShaderCompile>
   </ItemGroup>
 </Project>

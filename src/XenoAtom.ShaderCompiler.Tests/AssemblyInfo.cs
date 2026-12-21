@@ -3,4 +3,4 @@
 // See license.txt file in the project root for full license information.
 
 // Most of the time is spent in the `dotnet build` of the test projects, which are independent of each other
-[assembly: Parallelize(Workers = 4, Scope = ExecutionScope.MethodLevel)]
+[assembly: Parallelize(Workers = 8, Scope = ExecutionScope.MethodLevel)]
