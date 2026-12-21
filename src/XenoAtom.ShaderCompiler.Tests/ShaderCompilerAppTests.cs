@@ -148,6 +148,7 @@ public class ShaderCompilerAppTests
     [DataRow("vulkan1.1", 0x00010300u)]
     [DataRow("vulkan1.2", 0x00010500u)]
     [DataRow("vulkan1.3", 0x00010600u)]
+    [DataRow("vulkan1.4", 0x00010600u)]
     [DataRow("opengl4.5", 0x00010000u)]
     public void TargetEnvSelectsSpirvVersion(string targetEnv, uint expectedVersion)
     {
