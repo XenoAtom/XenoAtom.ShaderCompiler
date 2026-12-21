@@ -27,7 +27,7 @@
     <None Include="ShaderCompiler.xaml" Pack="true" PackagePath="/build" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="MinVer" Version="6.0.0">
+    <PackageReference Include="MinVer">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>

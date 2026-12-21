@@ -41,8 +41,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="XenoAtom.CommandLine" Version="1.0.1" />
-    <PackageReference Include="MinVer" Version="6.0.0">
+    <PackageReference Include="XenoAtom.CommandLine" />
+    <PackageReference Include="MinVer">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
