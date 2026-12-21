@@ -1,6 +1,8 @@
-# XenoATom.ShaderCompiler.Build [![ci](https://github.com/XenoAtom/XenoAtom.ShaderCompiler/actions/workflows/ci.yml/badge.svg)](https://github.com/XenoAtom/XenoAtom.ShaderCompiler/actions/workflows/ci.yml)
+# XenoAtom.ShaderCompiler.Build [![ci](https://github.com/XenoAtom/XenoAtom.ShaderCompiler/actions/workflows/ci.yml/badge.svg)](https://github.com/XenoAtom/XenoAtom.ShaderCompiler/actions/workflows/ci.yml)
 
 This package allows to automatically compile all your `HLSL`/`GLSL` files in your MSBuild projects to SPIR-V binaries.
+
+The .NET 11 SDK is required to build the project, which can target any framework.
 
 If your project is C#, it will be able to embed the generated SPIR-V binaries into your source code directly.
 

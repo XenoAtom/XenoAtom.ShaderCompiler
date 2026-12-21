@@ -20,6 +20,7 @@ This documentation is covering:
 
 ### Overview
 
+* Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0). It is only required to build the project, which can target any framework (e.g. `net8.0` or `netstandard2.0`).
 * Add the NuGet package `XenoAtom.ShaderCompiler.Build` to your MSBuild project (C#, msproj...etc.)
 * Add shaders files to your project. The package will recognize certain file extensions to automatically compile them as part of your project
 
@@ -99,7 +100,7 @@ For example, you can define these properties in your MSBuild project like this:
   <ItemGroup>
     <!-- Manually include recursively shaders to compile from another directory -->
     <ShaderCompile Include="../GlobalShaders/**/*.vert">
-      <Link>%(RelativeDir)%(Filename)%(Extension)</Link>
+      <Link>GlobalShaders/%(RecursiveDir)%(Filename)%(Extension)</Link>
     </ShaderCompile>
 
     <!-- Adds folder in the include search path -->
@@ -120,14 +121,17 @@ The following properties can be applied as global properties (inside a `Property
 | `ShaderCompilerOption_entry_point`             | Specifies the entry point name. This is only significant for HLSL compilation. The default is 'main'. | `main`
 | `ShaderCompilerOption_output_kind`             | Specifies the kind of output for this shader. The default is embedded C# for C# projects, otherwise `content` (file as a Content in the output folder). | `csharp` (For C# projects)
 | `ShaderCompilerOption_source_language`         | Specifies the language of the input shader files. The default is inferred from file extension. | `(empty)`
-| `ShaderCompilerOption_optimization_level`      | Specifies which optimization level to use (`O`: performance, `Os`: speed, `O0`: zero). | `O`
+| `ShaderCompilerOption_shader_stage`            | Specifies the shader stage: `vertex`, `fragment`, `compute`, `geometry`, `tesscontrol`, `tesseval`, `raygen`, `anyhit`, `closesthit`, `miss`, `intersection` or `callable`. The default is inferred from the file extension, or from a `#pragma shader_stage` in the shader. | `(empty)`
+| `ShaderCompilerOption_optimization_level`      | Specifies which optimization level to use (`O`: performance, `Os`: size, `O0`: zero). | `O`
 | `ShaderCompilerOption_invert_y`                | Inverts position.Y output in a vertex shader. | `false`
 | `ShaderCompilerOption_target_env`              | Specifies the SPIR-V language semantics. | `vulkan1.0`
-| `ShaderCompilerOption_target_spv`              | Specifies the SPIR-V version to be used by the generated module. The defaults for specific Vulkan target environments are as follows: SPIR-V 1.0 for Vulkan 1.0, SPIR-V 1.3 for Vulkan 1.1, and SPIR-V 1.5 for Vulkan 1.2. | Depends on `target-env`
+| `ShaderCompilerOption_target_spv`              | Specifies the SPIR-V version to be used by the generated module. The defaults for specific Vulkan target environments are as follows: SPIR-V 1.0 for Vulkan 1.0, SPIR-V 1.3 for Vulkan 1.1, SPIR-V 1.5 for Vulkan 1.2, and SPIR-V 1.6 for Vulkan 1.3 and 1.4. | Depends on `target-env`
+| `ShaderCompilerOption_generate_debug`          | Generates debug information. | `false`
 | `ShaderCompilerOption_auto_map_locations`      | For GLSL compilation, option -fauto-map-locations directs the compiler to automatically assign location numbers to user-defined stage input and output variables if not explicitly specified by the shader source. | `true` for HLSL
 | `ShaderCompilerOption_auto_bind_uniforms`      | Directs the compiler to automatically assign binding numbers to uniform variables, when an explicit binding is not specified in the shader source. | `false`
 | `ShaderCompilerOption_hlsl_16bit_types`        | Enables 16bit types for HLSL compilation. | `false`
 | `ShaderCompilerOption_hlsl_offsets`            | Use HLSL packing rules instead of GLSL rules when determining offsets of members of blocks. This option is always on when compiling for HLSL. | `true` for HLSL
+| `ShaderCompilerOption_hlsl_functionality1`     | Enables the extension `SPV_GOOGLE_hlsl_functionality1`. | `false`
 | `ShaderCompilerOption_hlsl_iomap`              | Directs the compiler to use HLSL register assignments as binding values. | `false`
 | `ShaderCompilerOption_description`             | Specifies the description of this shader. The description will be used to generate a property summary description in the generated C# API. | `(empty)`
 
@@ -143,9 +147,9 @@ For example:
 
   <ItemGroup>
     <!-- Update a specific shaders with specific options -->
-    <ShaderCompile Include="Test.vert.hlsl">
+    <ShaderCompile Update="Test.vert.hlsl">
       <ShaderCompilerOption_description>This is a description of this special shader.</ShaderCompilerOption_description>
-      <ShaderCompilerOption_defines>MY_DEFINE=1;MY_OTHER_DEFINE</ShaderCompilerOption_description>
+      <ShaderCompilerOption_defines>MY_DEFINE=1;MY_OTHER_DEFINE</ShaderCompilerOption_defines>
     </ShaderCompile>
 
   </ItemGroup>
@@ -188,10 +192,12 @@ The supported values are:
 |`vulkan1.0`  | Create SPIR-V under Vulkan 1.0 semantics.
 |`vulkan1.1`  | Create SPIR-V under Vulkan 1.1 semantics.
 |`vulkan1.2`  | Create SPIR-V under Vulkan 1.2 semantics.
+|`vulkan1.3`  | Create SPIR-V under Vulkan 1.3 semantics.
+|`vulkan1.4`  | Create SPIR-V under Vulkan 1.4 semantics. The generated code is currently the same as for Vulkan 1.3.
 |`opengl`     | Create SPIR-V under OpenGL 4.5 semantics.
 |`opengl4.5`  | Create SPIR-V under OpenGL 4.5 semantics.
 
-Generated code uses SPIR-V 1.0, except for code compiled for Vulkan 1.1, which uses SPIR-V 1.3, and code compiled for Vulkan 1.2, which uses SPIR-V 1.5.
+The version of SPIR-V depends on this option, unless [`ShaderCompilerOption_target_spv`](#property-shadercompileroption_target_spv) is specified.
 
 If this option is not specified, a default of vulkan1.0 is used.
 
@@ -199,7 +205,7 @@ If this option is not specified, a default of vulkan1.0 is used.
 
 The supported values are: `spv1.0`, `spv1.1`, `spv1.2`, `spv1.3`, `spv1.4`, `spv1.5`, `spv1.6`.
 
-The defaults for specific Vulkan target environments are as follows: SPIR-V 1.0 for Vulkan 1.0, SPIR-V 1.3 for Vulkan 1.1, and SPIR-V 1.5 for Vulkan 1.2.
+The defaults for specific Vulkan target environments are as follows: SPIR-V 1.0 for Vulkan 1.0, SPIR-V 1.3 for Vulkan 1.1, SPIR-V 1.5 for Vulkan 1.2, and SPIR-V 1.6 for Vulkan 1.3 and 1.4.
 
 [:top:](#xenoatomshadercompiler-user-guide)
 ## `dotnet-shaderc` tool
@@ -208,13 +214,12 @@ The defaults for specific Vulkan target environments are as follows: SPIR-V 1.0 
 
 This tool is similar to the [glslc](https://github.com/google/shaderc/tree/main/glslc) command line tool.
 
-You can install this tool if you have the [.NET 8 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) installed.
-
+You can install this tool if you have the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) installed.
 
 Installing this tool as a global tool:
 
 ```sh
-$ dotnet tool -g dotnet-shaderc
+$ dotnet tool install -g dotnet-shaderc
 ```
 
 Then you can run the `--help`
@@ -224,7 +229,7 @@ $ dotnet-shaderc --help
 ```
 
 ```
-Usage: dotnet-shaderc [Options] input_file+
+Usage: dotnet-shaderc [options] <input_file>*
 
 A command-line GLSL/HLSL to SPIR-V compiler with Clang-compatible arguments.
 
@@ -252,7 +257,8 @@ Language and Mode Selection Options:
                                raygen, tesscontrol, tesseval, vertex.
       --target-env=<value>   The target environment <value> for the shader.
                                Possible values are: opengl, opengl4.5, vulkan,
-                               vulkan1.0, vulkan1.1, vulkan1.2.
+                               vulkan1.0, vulkan1.1, vulkan1.2, vulkan1.3,
+                               vulkan1.4.
       --target-spv=<version> Specify the SPIR-V <version> to be used by the
                                generated module. Possible values are: spv1.0,
                                spv1.1, spv1.2, spv1.3, spv1.4, spv1.5, spv1.6.
@@ -291,6 +297,11 @@ Code Generation Options:
                                binding numbers to uniform variables, when an
                                explicit binding is not specified in the shader
                                source.
+
+Arguments:
+
+  <input_file>*              The GLSL/HLSL input files to compile. At least one
+                               is required without --batch.
   @file                      Read response file for more options.
 ```
 
