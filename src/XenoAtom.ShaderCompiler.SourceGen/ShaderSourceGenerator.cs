@@ -80,14 +80,14 @@ namespace XenoAtom.ShaderCompiler.SourceGen
         }
 
         /// <summary>
-        /// Encodes the characters of a path that Roslyn doesn't allow in the name of a generated file.
+        /// Encodes the characters of a path that Roslyn doesn't allow in the name of a generated file, and the braces used by the encoding.
         /// </summary>
         private static string GetHintName(string path)
         {
             var builder = new StringBuilder(path.Length);
             foreach (var c in path)
             {
-                if (char.IsLetterOrDigit(c) || ".,-+_ ()[]{}/\\".IndexOf(c) >= 0)
+                if (char.IsLetterOrDigit(c) || ".,-+_ ()[]/\\".IndexOf(c) >= 0)
                 {
                     builder.Append(c);
                 }

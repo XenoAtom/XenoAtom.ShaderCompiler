@@ -184,6 +184,21 @@ public partial class ShaderCompilerIntegrationTests
     }
 
     [TestMethod]
+    public void EncodedCharactersInFileNamesDoNotCollide()
+    {
+        var project = ProjectContext.Create("EncodedCharacters");
+        project.WriteAllText("Test%Sub.vert.hlsl", ShaderHlsl1);
+        project.WriteAllText("Test{0025}Sub.vert.hlsl", ShaderHlsl1);
+
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+
+        using var shaderLoaderContext = project.LoadAssembly();
+        var type = shaderLoaderContext.LoadCompiledShaders();
+        shaderLoaderContext.AssertShader(type, "Test_Sub_vert_hlsl");
+        shaderLoaderContext.AssertShader(type, "Test_0025_Sub_vert_hlsl");
+    }
+
+    [TestMethod]
     public void MarkerFileIsDeletedBeforeCompiling()
     {
         // Otherwise a build stopped while it compiles leaves outputs that the next build takes as complete
