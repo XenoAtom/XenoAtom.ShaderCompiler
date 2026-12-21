@@ -30,7 +30,7 @@ public class ShaderCompilerProgram
         var app = new ShaderCompilerApp()
         {
             GetCommandException = message => new CommandException(message),
-            GetOptionException = (message, paramName) => new OptionException(message, paramName)
+            GetOptionException = (message, paramName) => new CommandOptionException(message, paramName)
         };
         var inputFileNames = new List<string>();
         var commandApp = new CommandApp("dotnet-shaderc", config: config)
@@ -76,7 +76,7 @@ public class ShaderCompilerProgram
             "Preprocessor Options:",
             { "D:|define:", "Add a macro {0:name} and an optional {1:value}", (k, v) =>
                 {
-                    if (k is null) throw new OptionException("Expecting a macro name", "D");
+                    if (k is null) throw new CommandOptionException("Expecting a macro name", "D");
                     app.Defines.Add(new(k, v));
                 }
             },
@@ -98,7 +98,10 @@ public class ShaderCompilerProgram
             {"entry-point=", "The entry point function {<name>}.", v => app.EntryPoint = v!},
             {"auto-map-locations", "Automatically assign locations to all shader inputs and outputs. For HLSL compilation, this option is on by default.", v => app.AutoMapLocations = v != null},
             {"auto-bind-uniforms", "Directs the compiler to automatically assign binding numbers to uniform variables, when an explicit binding is not specified in the shader source.", v => app.AutoBindUniforms = v != null},
-            { "<>", "input_file+", inputFileNames },
+            _,
+            "Arguments:",
+            _,
+            { "<input_file>*", "The GLSL/HLSL input files to compile. At least one is required without --batch.", inputFileNames },
             new ResponseFileSource(),
             // Run the command
             (CommandRunContext context, string[] _) =>

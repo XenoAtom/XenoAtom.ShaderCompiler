@@ -2,6 +2,7 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 
+using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Reflection;
@@ -9,15 +10,13 @@ using System.Runtime.Loader;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.Json;
-using Microsoft.Build.Execution;
-using Microsoft.Build.Framework;
-using Microsoft.Build.Locator;
+using System.Text.RegularExpressions;
 using XenoAtom.ShaderCompiler.Tasks;
 
 namespace XenoAtom.ShaderCompiler.Tests;
 
 [TestClass]
-public class ShaderCompilerIntegrationTests
+public partial class ShaderCompilerIntegrationTests
 {
     private const string ShaderHlsl1 = """
                                    #pragma shader_stage(vertex)
@@ -66,7 +65,7 @@ public class ShaderCompilerIntegrationTests
     [TestMethod]
     public void Test_Project001_SingleShader()
     {
-        var project = _build.Load("Project001_SingleShader");
+        var project = ProjectContext.Load("Project001_SingleShader");
 
         const string shaderFile = "Test.vert.hlsl";
         const string shaderProperty = "Test_vert_hlsl";
@@ -99,7 +98,7 @@ public class ShaderCompilerIntegrationTests
     [TestMethod]
     public void Test_Project002_MultipleShaders()
     {
-        var project = _build.Load("Project002_MultipleShaders");
+        var project = ProjectContext.Load("Project002_MultipleShaders");
 
         const string shaderFile1 = "Test1.vert.hlsl";
         const string shaderProperty1 = "Test1_vert_hlsl";
@@ -130,7 +129,7 @@ public class ShaderCompilerIntegrationTests
     [TestMethod]
     public void Test_Project003_ShaderWithIncludes()
     {
-        var project = _build.Load("Project003_ShaderWithIncludes");
+        var project = ProjectContext.Load("Project003_ShaderWithIncludes");
 
         const string shaderFile = "Test_with_include.vert.hlsl";
         const string shaderProperty = "Test_with_include_vert_hlsl";
@@ -165,7 +164,7 @@ public class ShaderCompilerIntegrationTests
     [TestMethod]
     public void Test_Project005_WithIncludeDirectories()
     {
-        var project = _build.Load("Project005_WithIncludeDirectories");
+        var project = ProjectContext.Load("Project005_WithIncludeDirectories");
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
 
         // Check the shader in the Below folder is compiled
@@ -188,14 +187,14 @@ public class ShaderCompilerIntegrationTests
     [TestMethod]
     public void Test_Project006_WithDefinePerItem()
     {
-        var project = _build.Load("Project006_WithDefinePerItem");
+        var project = ProjectContext.Load("Project006_WithDefinePerItem");
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
     }
 
     [TestMethod]
     public void Test_Project007_WithDefine()
     {
-        var project = _build.Load("Project007_WithDefine");
+        var project = ProjectContext.Load("Project007_WithDefine");
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
 
         // Check the HLSLToolsConfig file
@@ -208,35 +207,32 @@ public class ShaderCompilerIntegrationTests
     [TestMethod]
     public void Test_Project004_InvalidShader()
     {
-        var project = _build.Load("Project004_InvalidShader");
+        var project = ProjectContext.Load("Project004_InvalidShader");
 
         var result = project.Build();
-        Assert.AreNotEqual(BuildResultCode.Success, result.OverallResult, "The build should have failed");
-
-        var log = _build.GetLog().Trim();
-
-        _build.TestContext.WriteLine(log);
+        Assert.IsFalse(result.Success, "The build should have failed");
 
         // We should have 3 errors
-        var countLines = log.Split('\n').Length;
-        Assert.AreEqual(3, countLines);
+        Assert.HasCount(3, result.Diagnostics, result.Output);
 
-        StringAssert.Contains(log, "Invalid.vert.hlsl(3,1): error: '@' : unexpected token");
-        StringAssert.Contains(log, "Invalid.vert.hlsl(3,1): error: 'expression' : Expected");
-        StringAssert.Contains(log, "Invalid.vert.hlsl(2,1): error: '' : function does not return a value: @main");
+        var log = string.Join("\n", result.Diagnostics);
+
+        Assert.Contains("Invalid.vert.hlsl(3,1): error: '@' : unexpected token", log);
+        Assert.Contains("Invalid.vert.hlsl(3,1): error: 'expression' : Expected", log);
+        Assert.Contains("Invalid.vert.hlsl(2,1): error: '' : function does not return a value: @main", log);
     }
 
     [TestMethod]
     public void Test_Project008_ContentOutput()
     {
-        var project = _build.Load("Project008_ContentOutput");
+        var project = ProjectContext.Load("Project008_ContentOutput");
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
     }
 
     [TestMethod]
     public void Test_Project009_SimulateIDE()
     {
-        var project = _build.Load("Project009_SimulateIDE");
+        var project = ProjectContext.Load("Project009_SimulateIDE");
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
 
         {
@@ -249,7 +245,7 @@ public class ShaderCompilerIntegrationTests
     [TestMethod]
     public void Test_Project010_CustomNames()
     {
-        var project = _build.Load("Project010_CustomNames");
+        var project = ProjectContext.Load("Project010_CustomNames");
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
 
         {
@@ -263,22 +259,22 @@ public class ShaderCompilerIntegrationTests
     [TestMethod]
     public void Test_Project011_WithDescription()
     {
-        var project = _build.Load("Project011_WithDescription");
+        var project = ProjectContext.Load("Project011_WithDescription");
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
 
         var csGeneratedFile = project.GetGeneratedCSharpFile("Test.vert.hlsl");
         Assert.IsTrue(File.Exists(csGeneratedFile), $"The file `{csGeneratedFile}` was not found");
 
         var csText = File.ReadAllText(csGeneratedFile);
-        StringAssert.Contains(csText, "/// <summary>");
-        StringAssert.Contains(csText, "/// This is a custom description of this shader.");
-        StringAssert.Contains(csText, "/// </summary>");
+        Assert.Contains("/// <summary>", csText);
+        Assert.Contains("/// This is a custom description of this shader.", csText);
+        Assert.Contains("/// </summary>", csText);
     }
     
     [TestMethod]
     public void Test_Project012_MultipleOutputKind()
     {
-        var project = _build.Load("Project012_MultipleOutputKind");
+        var project = ProjectContext.Load("Project012_MultipleOutputKind");
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
 
         // Check C# embedded file
@@ -338,108 +334,97 @@ public class ShaderCompilerIntegrationTests
         }
     }
 
-    [ClassInitialize]
-    public static void ClassInitialize(TestContext context)
+    /// <summary>
+    /// The result of `dotnet build` on a test project.
+    /// </summary>
+    /// <param name="Success"><c>true</c> if the build succeeded.</param>
+    /// <param name="Output">The output of the build on the console.</param>
+    /// <param name="Diagnostics">The errors and warnings, formatted as `file(line,column): error: message`.</param>
+    /// <param name="Tasks">The tasks executed, among the ones that compile shaders and C#.</param>
+    private sealed record ProjectBuildResult(bool Success, string Output, List<string> Diagnostics, List<string> Tasks);
+
+    /// <summary>
+    /// A test project, built by `dotnet build` in its own process: MSBuild cannot be hosted reliably in the process of the tests, which
+    /// has its own versions of the assemblies used by the .NET SDK.
+    /// </summary>
+    private sealed partial class ProjectContext
     {
-        MSBuildLocator.RegisterDefaults();
-        _build = new BuildHelper(context);
-    }
+        private static readonly HashSet<string> TasksToLog = ["ShaderCompileTask", "ShaderInitializeTask", "Csc"];
 
-    [ClassCleanup]
-    public static void ClassCleanup()
-    {
-        _build.Dispose();
-        MSBuildLocator.Unregister();
-    }
-
-    private class BuildHelper : IDisposable
-    {
-        private readonly BuildManager _buildManager;
-        private readonly StringBuilder _logStringBuilder = new StringBuilder();
-        private readonly BuildParameters _buildParameters;
-        private readonly CustomLogger _logger;
-
-        public BuildHelper(TestContext testContext)
-        {
-            TestContext = testContext;
-            _buildManager = new BuildManager();
-            var writer = new StringWriter(_logStringBuilder);
-            _logger = new CustomLogger(writer);
-            _buildParameters = new BuildParameters
-            {
-                UseSynchronousLogging = true,
-                DisableInProcNode = false,
-                MaxNodeCount = 1,
-                Loggers = new List<ILogger>
-                {
-                    _logger
-                }
-            };
-        }
-
-        public TestContext TestContext { get; }
-
-        public List<BuildStatusEventArgs> BuildEvents => _logger.BuildEvents;
-
-        public List<string> GetTasksExecuted() => _logger.BuildEvents.OfType<TaskFinishedEventArgs>().Select(x => x.TaskName).ToList();
-
-        public string GetLog() => _logStringBuilder.ToString();
-
-        public ProjectContext Load(string projectName)
-        {
-            return new ProjectContext(this, projectName);
-        }
-
-        public void AssertSuccess(BuildResult result)
-        {
-            if (result.OverallResult != BuildResultCode.Success)
-            {
-                TestContext.WriteLine(GetLog());
-            }
-            Assert.AreEqual(BuildResultCode.Success, result.OverallResult, "Unexpected result from MSBuild");
-        }
-        
-        public BuildResult BuildProject(string projectFile, string target, string configuration = "Debug")
-        {
-            _logStringBuilder.Clear();
-            _logger.BuildEvents.Clear();
-
-            var globalProperties = new Dictionary<string, string>
-            {
-                { "Configuration", configuration },
-            };
-
-            var buildRequestData = new BuildRequestData(projectFile, globalProperties, null, new[] { target }, null);
-            var buildResult = _buildManager.Build(_buildParameters, buildRequestData);
-            return buildResult;
-        }
-
-        public void Dispose()
-        {
-            _buildManager.Dispose();
-        }
-    }
-
-    private class ProjectContext
-    {
-        private readonly BuildHelper _builder;
         private readonly string _projectName;
-        private readonly string _projectPath;
         private readonly string _projectFolder;
 
-        public ProjectContext(BuildHelper builder, string projectName)
+        private ProjectContext(string projectName)
         {
-            _builder = builder;
             _projectName = projectName;
             _projectFolder = Path.Combine(AppContext.BaseDirectory, ProjectsFolder, projectName);
-            _projectPath = PrepareProject(projectName);
+            Assert.IsTrue(Directory.Exists(_projectFolder), $"The project `{_projectFolder}` was not found");
         }
 
         public string Name => _projectName;
 
-        public BuildResult Build(string target = "Build", string configuration = "Debug")
+        /// <summary>
+        /// Loads a test project, without any output of a previous run.
+        /// </summary>
+        public static ProjectContext Load(string projectName)
         {
-            return _builder.BuildProject(_projectPath, target, configuration);
+            var project = new ProjectContext(projectName);
+            foreach (var name in new[] { "bin", "obj" })
+            {
+                var directory = Path.Combine(project._projectFolder, name);
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, true);
+                }
+            }
+
+            return project;
+        }
+
+        public ProjectBuildResult Build(params string[] arguments)
+        {
+            var logFile = Path.Combine(_projectFolder, "obj", "test_build.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(logFile)!);
+
+            var startInfo = new ProcessStartInfo("dotnet")
+            {
+                WorkingDirectory = _projectFolder,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                Environment =
+                {
+                    ["DOTNET_CLI_UI_LANGUAGE"] = "en",
+                    ["DOTNET_NOLOGO"] = "true",
+                    // No process must survive the build: it would keep the assembly of the tasks loaded, and the next build of this solution could not replace it
+                    ["MSBUILDDISABLENODEREUSE"] = "1",
+                    ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0",
+                    ["MSBUILDUSESERVER"] = "0",
+                    ["MSBUILDTERMINALLOGGER"] = "off",
+                }
+            };
+
+            string[] buildArguments = ["build", $"{_projectName}.csproj", "-c", "Debug", "-v:q", "-clp:NoSummary", $"-flp:Verbosity=detailed;Encoding=utf-8;LogFile={logFile}", ..arguments];
+            foreach (var argument in buildArguments)
+            {
+                startInfo.ArgumentList.Add(argument);
+            }
+
+            using var process = Process.Start(startInfo)!;
+            var standardError = process.StandardError.ReadToEndAsync();
+            var output = process.StandardOutput.ReadToEnd() + standardError.Result;
+            process.WaitForExit();
+
+            var diagnostics = MatchDiagnostic().Matches(output)
+                .Select(x => $"{x.Groups["file"].Value}({x.Groups["line"].Value},{x.Groups["column"].Value}): {x.Groups["kind"].Value}: {x.Groups["message"].Value}")
+                .Distinct()
+                .ToList();
+
+            var log = File.Exists(logFile) ? File.ReadAllText(logFile) : string.Empty;
+            var tasks = MatchTaskDone().Matches(log).Select(x => x.Groups["name"].Value).Where(TasksToLog.Contains).ToList();
+
+            return new ProjectBuildResult(process.ExitCode == 0, output, diagnostics, tasks);
         }
 
         public void WriteAllText(string relativePath, string content)
@@ -448,38 +433,19 @@ public class ShaderCompilerIntegrationTests
             File.WriteAllText(path, content);
         }
 
-        public void TouchFile(string relativePath)
+        public ProjectBuildResult BuildAndCheck(List<string> expectedTasks, params string[] arguments)
         {
-            var path = Path.Combine(_projectFolder, relativePath);
-            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            var result = Build(arguments);
+            Assert.IsTrue(result.Success, $"Unexpected failure of the build:\n{result.Output}");
+            CollectionAssert.AreEqual(expectedTasks, result.Tasks, $"Expected tasks: {string.Join(", ", expectedTasks)}. Executed tasks: {string.Join(", ", result.Tasks)}");
+            return result;
         }
 
-        public void BuildAndCheck(List<string> expectedTasks)
-        {
-            var result = Build();
+        [GeneratedRegex(@"^\s*(?<file>[^\r\n]*?)\((?<line>\d+),(?<column>\d+)[^)]*\): (?<kind>error|warning) *(?<code>\w*): (?<message>.*?) \[[^\[\r\n]*\]\r?$", RegexOptions.Multiline)]
+        private static partial Regex MatchDiagnostic();
 
-            _build.AssertSuccess(result);
-
-            var tasksExecuted = _builder.GetTasksExecuted();
-            if (expectedTasks.Count != tasksExecuted.Count)
-            {
-                _builder.TestContext.WriteLine("Expected tasks:");
-                foreach (var expectedTask in expectedTasks)
-                {
-                    _builder.TestContext.WriteLine($"- {expectedTask}");
-                }
-
-                _builder.TestContext.WriteLine("");
-
-                _builder.TestContext.WriteLine("Executed tasks:");
-                foreach (var taskExecuted in tasksExecuted)
-                {
-                    _builder.TestContext.WriteLine($"- {taskExecuted}");
-                }
-            }
-
-            CollectionAssert.AreEqual(expectedTasks, _build.GetTasksExecuted());
-        }
+        [GeneratedRegex(@"Done executing task ""(?<name>\w+)""")]
+        private static partial Regex MatchTaskDone();
 
         public string ProjectFolder => _projectFolder;
 
@@ -513,35 +479,6 @@ public class ShaderCompilerIntegrationTests
         }
 
         public string GetShaderCompilerIntermediateOutputFolder(string configuration = "Debug") => Path.Combine(_projectFolder, "obj", configuration, TargetFrameworkTestProjects, "ShaderCompiler");
-
-        private string PrepareProject(string projectName)
-        {
-            Assert.IsTrue(Directory.Exists(_projectFolder), $"The project `{_projectFolder}` was not found");
-
-            var binDir = Path.Combine(_projectFolder, "bin");
-            var objDir = Path.Combine(_projectFolder, "obj");
-
-            if (Directory.Exists(binDir))
-            {
-                Directory.Delete(binDir, true);
-            }
-
-            if (Directory.Exists(objDir))
-            {
-                Directory.Delete(objDir, true);
-            }
-
-            var projectFile = Path.Combine(_projectFolder, $"{projectName}.csproj");
-
-            var result = _builder.BuildProject(projectFile, "Restore");
-            if (result.OverallResult != BuildResultCode.Success)
-            {
-                _builder.TestContext.WriteLine(_builder.GetLog());
-            }
-            Assert.AreEqual(BuildResultCode.Success, result.OverallResult, "Assert failed to restore the project");
-
-            return projectFile;
-        }
 
         public ProjectAssemblyLoadContext LoadAssembly(string configuration = "Debug")
         {
@@ -602,102 +539,6 @@ public class ShaderCompilerIntegrationTests
         }
     }
     
-    private class CustomLogger : ILogger
-    {
-        private readonly TextWriter _writer;
-
-        public CustomLogger(TextWriter writer)
-        {
-            _writer = writer;
-            Verbosity = LoggerVerbosity.Minimal;
-
-            TasksToLog = new HashSet<string>
-            {
-                "ShaderCompileTask",
-                "ShaderInitializeTask",
-                "Csc"
-            };
-
-            TargetsToLog = new HashSet<string>
-            {
-                "ShaderCompileRetrieveDependencies",
-                "ShaderCompile",
-            };
-        }
-
-        public HashSet<string> TasksToLog { get; } = new();
-
-        public HashSet<string> TargetsToLog { get; } = new();
-
-        public List<BuildStatusEventArgs> BuildEvents { get; } = new();
-
-        public void Initialize(IEventSource eventSource)
-        {
-            eventSource.TaskStarted += (sender, args) =>
-            {
-                if (TasksToLog.Contains(args.TaskName))
-                {
-                    lock (BuildEvents)
-                    {
-                        BuildEvents.Add(args);
-                    }
-                }
-            };
-
-            eventSource.TaskFinished += (sender, args) =>
-            {
-                if (TasksToLog.Contains(args.TaskName))
-                {
-                    lock (BuildEvents)
-                    {
-                        BuildEvents.Add(args);
-                    }
-                }
-            };
-
-
-            eventSource.TargetStarted += (sender, args) =>
-            {
-                if (TargetsToLog.Contains(args.TargetName))
-                {
-                    lock (BuildEvents)
-                    {
-                        BuildEvents.Add(args);
-                    }
-                }
-            };
-
-            eventSource.TargetFinished += (sender, args) =>
-            {
-                if (TargetsToLog.Contains(args.TargetName))
-                {
-                    lock (BuildEvents)
-                    {
-                        BuildEvents.Add(args);
-                    }
-                }
-            };
-
-            eventSource.WarningRaised += (sender, args) =>
-            {
-                _writer.WriteLine($"{args.File}({args.LineNumber},{args.ColumnNumber}): warning: {args.Message}");
-            };
-
-            eventSource.ErrorRaised += (sender, args) =>
-            {
-                _writer.WriteLine($"{args.File}({args.LineNumber},{args.ColumnNumber}): error: {args.Message}");
-            };
-        }
-
-        public void Shutdown()
-        {
-        }
-
-        public LoggerVerbosity Verbosity { get; set; }
-
-        public string? Parameters { get; set; }
-    }
-
     private static readonly List<string> TaskExecutedWithShaderAndCSharpCompile = new()
     {
         "ShaderInitializeTask",
@@ -712,12 +553,6 @@ public class ShaderCompilerIntegrationTests
 
     private const string ProjectsFolder = "Projects";
     private const string TargetFrameworkTestProjects = "net11.0";
-
-#pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider declaring as nullable.
-    private static BuildHelper _build;
-#pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider declaring as nullable.
-
-    public TestContext TestContext { get; set; }
 
     private delegate ReadOnlySpan<byte> GetShaderDelegate();
 }

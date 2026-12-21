@@ -5,24 +5,22 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Library & Tool -->
-    <PackageVersion Include="MinVer" Version="6.0.0" />
-    <PackageVersion Include="Silk.NET.Shaderc.Native" Version="2.22.0" />
-    <PackageVersion Include="System.IO.Hashing" Version="8.0.0" />
-    <PackageVersion Include="XenoAtom.CommandLine" Version="1.0.1" />
-    <PackageVersion Include="XenoAtom.Interop.libshaderc" Version="1.1.0" />
+    <PackageVersion Include="MinVer" Version="8.0.0" />
+    <PackageVersion Include="Silk.NET.Shaderc.Native" Version="2.23.0" />
+    <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
+    <PackageVersion Include="XenoAtom.CommandLine" Version="2.1.0" />
+    <PackageVersion Include="XenoAtom.Interop.libshaderc" Version="1.2.1" />
 
     <!-- MSBuild Tasks & Roslyn Source Generator -->
-    <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="17.10.4" />
+    <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="18.13.1" />
     <!-- Keep the oldest version that the supported SDKs and IDEs load: a generator does not load in an older compiler than the one it references. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.10.0" />
-    <PackageVersion Include="PolySharp" Version="1.15.0" />
-    <PackageVersion Include="System.Text.Json" Version="9.0.3" />
+    <PackageVersion Include="PolySharp" Version="1.17.1" />
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
 
     <!-- Tests & Benchmarks -->
-    <PackageVersion Include="BenchmarkDotNet" Version="0.14.0" />
-    <PackageVersion Include="Microsoft.Build" Version="17.10.4" />
-    <PackageVersion Include="Microsoft.Build.Locator" Version="1.7.8" />
-    <PackageVersion Include="MSTest" Version="3.6.4" />
-    <PackageVersion Include="Verify.MSTest" Version="25.0.3" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageVersion Include="MSTest" Version="4.5.3" />
+    <PackageVersion Include="Verify.MSTest" Version="33.9.4" />
   </ItemGroup>
 </Project>

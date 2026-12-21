@@ -188,8 +188,8 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
 
             shaderc_compile_options_set_optimization_level(rcOptions, mergedOptions.OptimizationLevel ?? shaderc_optimization_level.shaderc_optimization_level_performance);
 
-            delegate* unmanaged[Stdcall]<void*, byte*, int, byte*, nuint, shaderc_include_result*> includeCallback = &IncludeCallback;
-            delegate* unmanaged[Stdcall]<void*, shaderc_include_result*, void> includeResultReleaser = &IncludeResultReleaser;
+            delegate* unmanaged[Cdecl]<void*, byte*, int, byte*, nuint, shaderc_include_result*> includeCallback = &IncludeCallback;
+            delegate* unmanaged[Cdecl]<void*, shaderc_include_result*, void> includeResultReleaser = &IncludeResultReleaser;
             shaderc_compile_options_set_include_callbacks(rcOptions, includeCallback, includeResultReleaser, (void*)GCHandle.ToIntPtr(_handle));
 
             bool hasHlslFileName = inputFileName.EndsWith(".hlsl");
@@ -518,7 +518,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         return lines;
     }
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static shaderc_include_result* IncludeCallback(void* user_data, byte* requested_source, int typeI, byte* requesting_source, nuint include_depth)
     {
         var context = (ShaderCompilerContext)GCHandle.FromIntPtr((nint)user_data).Target!;
@@ -579,7 +579,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
     }
 
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void IncludeResultReleaser(void* userData, shaderc_include_result* includeResult)
     {
         if (includeResult == null) return;

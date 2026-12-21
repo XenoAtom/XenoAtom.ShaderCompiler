@@ -44,8 +44,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Build" ExcludeAssets="runtime" />
-    <PackageReference Include="Microsoft.Build.Locator" />
     <PackageReference Include="MSTest" />
     <PackageReference Include="System.IO.Hashing" />
     <PackageReference Include="Verify.MSTest" />

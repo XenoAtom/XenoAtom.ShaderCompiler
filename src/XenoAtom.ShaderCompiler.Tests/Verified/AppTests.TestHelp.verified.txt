@@ -1,4 +1,4 @@
-﻿Usage: dotnet-shaderc [Options] input_file+
+﻿Usage: dotnet-shaderc [options] <input_file>*
 
 A command-line GLSL/HLSL to SPIR-V compiler with Clang-compatible arguments.
 
@@ -65,4 +65,9 @@ Code Generation Options:
                                binding numbers to uniform variables, when an
                                explicit binding is not specified in the shader
                                source.
+
+Arguments:
+
+  <input_file>*              The GLSL/HLSL input files to compile. At least one
+                               is required without --batch.
   @file                      Read response file for more options.
