@@ -2,7 +2,7 @@
 # Disable default packs - It will only publish NuGet and the Changelog
 profile = "custom"
 [msbuild]
-project = "XenoAtom.ShaderCompiler.sln"
+project = "XenoAtom.ShaderCompiler.slnx"
 [github]
 user = "XenoAtom"
 repo = "XenoAtom.ShaderCompiler"

@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/00-Global/">
+    <File Path="../.editorconfig" />
+    <File Path="../.gitattributes" />
+    <File Path="../.github/workflows/ci.yml" />
+    <File Path="../.gitignore" />
+    <File Path="../AGENTS.md" />
+    <File Path="../license.txt" />
+    <File Path="../readme.md" />
+    <File Path="dotnet-releaser.toml" />
+    <File Path="global.json" />
+  </Folder>
+  <Folder Name="/10-Documentation/">
+    <File Path="../doc/readme.md" />
+  </Folder>
+  <Project Path="dotnet-shaderc/dotnet-shaderc.csproj" />
+  <Project Path="XenoAtom.ShaderCompiler.Bench/XenoAtom.ShaderCompiler.Bench.csproj" />
+  <Project Path="XenoAtom.ShaderCompiler.Build/XenoAtom.ShaderCompiler.Build.msbuildproj" Type="13b669be-bb05-4ddf-9536-439f39a36129" />
+  <Project Path="XenoAtom.ShaderCompiler.SourceGen/XenoAtom.ShaderCompiler.SourceGen.csproj" />
+  <Project Path="XenoAtom.ShaderCompiler.Tasks/XenoAtom.ShaderCompiler.Tasks.csproj" />
+  <Project Path="XenoAtom.ShaderCompiler.Tests/XenoAtom.ShaderCompiler.Tests.csproj" />
+  <Project Path="XenoAtom.ShaderCompiler/XenoAtom.ShaderCompiler.csproj" />
+</Solution>

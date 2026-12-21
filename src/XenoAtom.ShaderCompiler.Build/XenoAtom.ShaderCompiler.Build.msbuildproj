@@ -21,7 +21,6 @@
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)../../img/XenoAtom.ShaderCompiler.png" Pack="true" PackagePath="/" />
     <None Include="readme.md" Pack="true" PackagePath="/" />
-    <None Include="global.json" Pack="true" PackagePath="/build/bin" />
     <None Include="XenoAtom.ShaderCompiler.Build.props" Pack="true" PackagePath="/build" />
     <None Include="XenoAtom.ShaderCompiler.Build.targets" Pack="true" PackagePath="/build" />
     <None Include="XenoAtom.ShaderCompiler.Build.xaml" Pack="true" PackagePath="/build" />
