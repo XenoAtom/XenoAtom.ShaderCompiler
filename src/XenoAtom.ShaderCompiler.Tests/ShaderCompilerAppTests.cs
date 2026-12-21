@@ -255,6 +255,92 @@ public class ShaderCompilerAppTests
     }
 
     [TestMethod]
+    public void IncrementalRecompilesWhenIncludeIsHidden()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, "include"));
+        Write("include/factor.hlsl", "#define FACTOR 1.0\n");
+        Write("Test.vert.hlsl", "#include \"factor.hlsl\"\nfloat4 main(float4 position : POSITION) : SV_POSITION { return position * FACTOR; }\n");
+        var options = CreateBatch("Test.vert.hlsl");
+        options.IncludeDirectories.Add("include");
+        AssertSuccess(Run(options));
+        Assert.IsEmpty(Run(options).WrittenFiles);
+
+        // This file is found before the one in the include directory. It is older than the outputs.
+        Write("factor.hlsl", "#error Found\n");
+        File.SetLastWriteTimeUtc(Path.Combine(_folder, "factor.hlsl"), DateTime.UtcNow.AddDays(-1));
+
+        Assert.AreEqual(1, Run(options).ExitCode);
+    }
+
+    [TestMethod]
+    public void SameInstanceCanRunSeveralTimes()
+    {
+        foreach (var name in new[] { "a", "b" })
+        {
+            Directory.CreateDirectory(Path.Combine(_folder, name));
+            Write($"{name}/factor.hlsl", $"#define FACTOR {(name == "a" ? 1 : 2)}.0\n");
+        }
+        Write("Test.vert.hlsl", "#include <factor.hlsl>\nfloat4 main(float4 position : POSITION) : SV_POSITION { return position + FACTOR; }\n");
+        var options = CreateBatch("Test.vert.hlsl");
+        options.IncludeDirectories.Add("a");
+        var batchFile = WriteBatch(options);
+        using var app = new ShaderCompilerApp { CurrentDirectory = _folder, BatchFile = batchFile };
+        Assert.AreEqual(0, app.Run(TextWriter.Null));
+        var spv = ReadSpv("Test.vert.hlsl");
+
+        // The second run is up-to-date
+        var writtenFiles = 0;
+        var writeAllBytes = app.FileWriteAllBytes;
+        app.FileWriteAllBytes = (path, content) =>
+        {
+            writtenFiles++;
+            writeAllBytes(path, content);
+        };
+        Assert.AreEqual(0, app.Run(TextWriter.Null));
+        Assert.AreEqual(0, writtenFiles);
+        Assert.IsEmpty(app.IncludeDirectories);
+
+        // The include directories of the previous batch are not used anymore
+        options.IncludeDirectories[0] = "b";
+        WriteBatch(options);
+        Assert.AreEqual(0, app.Run(TextWriter.Null));
+        CollectionAssert.AreNotEqual(spv, ReadSpv("Test.vert.hlsl"));
+    }
+
+    [TestMethod]
+    [DataRow("tar")]
+    [DataRow("tar.gz")]
+    public void TruncatedTarIsWrittenAgain(string outputKind)
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test.vert.hlsl");
+        options.OutputKind = outputKind;
+        AssertSuccess(Run(options));
+        var tarFile = GetTarFile(outputKind);
+        var content = File.ReadAllBytes(tarFile);
+        File.WriteAllBytes(tarFile, content[..^12]);
+
+        AssertSuccess(Run(options));
+
+        CollectionAssert.AreEqual(content, File.ReadAllBytes(tarFile));
+    }
+
+    [TestMethod]
+    public void PreprocessingKeepsTar()
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test.vert.hlsl");
+        options.OutputKind = "tar";
+        AssertSuccess(Run(options));
+        var content = File.ReadAllBytes(GetTarFile("tar"));
+
+        options.CompilerMode = "preprocessor-only";
+        AssertSuccess(Run(options));
+
+        CollectionAssert.AreEqual(content, File.ReadAllBytes(GetTarFile("tar")));
+    }
+
+    [TestMethod]
     [DataRow("tar")]
     [DataRow("tar.gz")]
     public void TarFollowsInputFiles(string outputKind)
@@ -346,9 +432,7 @@ public class ShaderCompilerAppTests
 
     private RunResult Run(JsonShaderGlobalOptions options, Action<ShaderCompilerApp>? configure = null)
     {
-        var batchFile = Path.Combine(_folder, "batch.json");
-        File.WriteAllText(batchFile, JsonSerializer.Serialize(options, JsonShaderGenerationContext.Default.JsonShaderGlobalOptions));
-
+        var batchFile = WriteBatch(options);
         var writtenFiles = new List<string>();
         using var app = new ShaderCompilerApp
         {
@@ -368,6 +452,13 @@ public class ShaderCompilerAppTests
         var output = new StringWriter();
         var exitCode = app.Run(output);
         return new RunResult(exitCode, output.ToString(), writtenFiles);
+    }
+
+    private string WriteBatch(JsonShaderGlobalOptions options)
+    {
+        var batchFile = Path.Combine(_folder, "batch.json");
+        File.WriteAllText(batchFile, JsonSerializer.Serialize(options, JsonShaderGenerationContext.Default.JsonShaderGlobalOptions));
+        return batchFile;
     }
 
     private static void AssertSuccess(RunResult result) => Assert.AreEqual(0, result.ExitCode, result.Output);

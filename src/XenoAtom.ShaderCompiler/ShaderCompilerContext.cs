@@ -26,6 +26,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
 
     private readonly ShaderCompilerApp _app;
     private readonly HashSet<string> _includedFiles = new();
+    private readonly HashSet<string> _missingIncludedFiles = new();
     private readonly List<string> _allIncludeDirectories = new();
     private readonly shaderc_compiler_t _compiler;
     private GCHandle _handle;
@@ -45,6 +46,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
     {
         _allIncludeDirectories.Clear();
         _includedFiles.Clear();
+        _missingIncludedFiles.Clear();
     }
 
     public void Dispose()
@@ -64,7 +66,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
     {
         // We have always the search path of the current directory
         _allIncludeDirectories.Clear();
-        _allIncludeDirectories.AddRange(_app.IncludeDirectories);
+        _allIncludeDirectories.AddRange(_app.GetAllIncludeDirectories());
         _allIncludeDirectories.Add(_app.CurrentDirectory);
 
         // Merge the options from the file on top of the base options
@@ -96,7 +98,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         var hashOfOptions = Hash(mergedOptions, shaderFile, csFileToGenerate != null);
         if (IsUpToDate(inputFilePath, outputSpvPath, outputDepsPath, csFileToGenerate, hashOfOptions))
         {
-            AddProcessedFile(shaderFile, outputKind, outputSpvPath, compiled: false);
+            AddProcessedFile(shaderFile, outputKind, outputSpvPath);
             return true;
         }
 
@@ -228,6 +230,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
 
             // Clear the list of included files
             _includedFiles.Clear();
+            _missingIncludedFiles.Clear();
 
             var entryPoint = mergedOptions.EntryPoint ?? "main";
             switch (mergedOptions.CompilerMode ?? ShaderCompilerMode.Default)
@@ -261,6 +264,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
 
                 if (defaultOutputExtension == null)
                 {
+                    _app.NotifyOnlyPreprocessedFile();
                     var text = Encoding.UTF8.GetString(span);
                     lock (output)
                     {
@@ -297,7 +301,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                         return false;
                     }
 
-                    AddProcessedFile(shaderFile, outputKind, outputSpvPath, compiled: true);
+                    AddProcessedFile(shaderFile, outputKind, outputSpvPath);
                 }
             }
             finally
@@ -329,7 +333,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             return false;
         }
 
-        // First entry in the deps file is the hash, the following entries are the include files
+        // First entry in the deps file is the hash, the following entries are the include files, and the files that would be included instead if they existed
         var depsLines = _app.FileReadAllText(outputDepsPath).Split(["\r\n", "\r", "\n"], StringSplitOptions.RemoveEmptyEntries);
         if (depsLines.Length == 0 || !Guid.TryParse(depsLines[0], out var guid) || guid != hashOfOptions)
         {
@@ -353,6 +357,15 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
 
         foreach (var includedFile in depsLines.AsSpan(1))
         {
+            if (includedFile.StartsWith(ShaderCompilerConstants.DepsMissingFilePrefix))
+            {
+                if (_app.FileExists(includedFile[1..]))
+                {
+                    return false;
+                }
+                continue;
+            }
+
             // An include file that was deleted might be found in another directory
             if (!_app.FileExists(includedFile) || _app.GetCachedLastWriteTimeUtc(includedFile) > outputLastWriteTime)
             {
@@ -366,11 +379,11 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
     /// <summary>
     /// Notifies that the SPIR-V of a shader is available (for tar/tar.gz postprocessing).
     /// </summary>
-    private void AddProcessedFile(ShaderFile shaderFile, ShaderOutputKind? outputKind, string? outputSpvPath, bool compiled)
+    private void AddProcessedFile(ShaderFile shaderFile, ShaderOutputKind? outputKind, string? outputSpvPath)
     {
         if (outputKind.HasValue && outputSpvPath != null && shaderFile.OutputSpvPath != null)
         {
-            _app.AddProcessedFile(shaderFile.OutputSpvPath, outputSpvPath, outputKind.Value, compiled);
+            _app.AddProcessedFile(shaderFile.OutputSpvPath, outputSpvPath, outputKind.Value);
         }
     }
 
@@ -407,6 +420,10 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             foreach (var includedFile in _includedFiles.Order(StringComparer.Ordinal))
             {
                 depsContentBuilder.AppendLine(includedFile);
+            }
+            foreach (var missingFile in _missingIncludedFiles.Order(StringComparer.Ordinal))
+            {
+                depsContentBuilder.Append(ShaderCompilerConstants.DepsMissingFilePrefix).AppendLine(missingFile);
             }
 
             _app.FileWriteAllBytes(depsFile, Encoding.UTF8.GetBytes(depsContentBuilder.ToString()));
@@ -576,6 +593,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                         context._includedFiles.Add(includeFile);
                         goto include_found;
                     }
+                    context._missingIncludedFiles.Add(includeFile);
                 }
             }
 
@@ -592,6 +610,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                     context._includedFiles.Add(includeFile);
                     break;
                 }
+                context._missingIncludedFiles.Add(includeFile);
             }
 
             include_found:

@@ -108,6 +108,21 @@ public partial class ShaderCompilerIntegrationTests
     }
 
     [TestMethod]
+    public void NewIncludeThatHidesAnotherIsCompiled()
+    {
+        var project = ProjectContext.Create("HiddenInclude", """<ItemGroup><ShaderCompilerGlobalOption_include_directory Include="include"/></ItemGroup>""");
+        project.WriteAllText("Test.vert.hlsl", ShaderHlslWithInclude1);
+        project.WriteAllText("include/include1.hlsl", "#define DEFAULT_VALUE 3.0\n");
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+        project.BuildAndCheck(TaskExecutedWithNoCompile);
+
+        project.WriteAllText("include1.hlsl", "#define DEFAULT_VALUE 4.0\n");
+
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+        project.BuildAndCheck(TaskExecutedWithNoCompile);
+    }
+
+    [TestMethod]
     [DataRow("SameOutput", "Other/Test.vert.hlsl", "have the same output")]
     [DataRow("SameSource", "Test.vert.hlsl", "is included several times")]
     public void SeveralShadersWithSameOutputAreReported(string projectName, string shaderFile, string expectedError)

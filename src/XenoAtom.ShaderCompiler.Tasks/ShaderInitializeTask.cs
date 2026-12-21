@@ -29,7 +29,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
         public ITaskItem[]? InputShaderFiles { get; set; }
 
         /// <summary>
-        /// The file created by <see cref="ShaderCompileTask"/> when the outputs are up-to-date. It is deleted if an output is missing.
+        /// The file created by <see cref="ShaderCompileTask"/> when the outputs are up-to-date. It is deleted if an output is missing, or if a new file hides an include.
         /// </summary>
         public string? ShaderCompilerOutputMarkerFile { get; set; }
 
@@ -154,7 +154,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
             ShaderOutputKind? tarOutput = null;
 
             var depsBuilder = new StringBuilder();
-            var hasMissingOutput = false;
+            var isOutdated = false;
             var sourceOfOutputs = new Dictionary<string, string>(Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
             for (var i = 0; i < InputShaderFiles!.Length; i++)
@@ -219,7 +219,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
                     return false;
                 }
 
-                hasMissingOutput |= !File.Exists(spvPath) || !File.Exists(depsPath);
+                isOutdated |= !File.Exists(spvPath) || !File.Exists(depsPath);
 
                 if (outputKind == ShaderOutputKind.CSharp)
                 {
@@ -229,7 +229,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
                     if (isSourceGenerate)
                     {
                         shaderFile.OutputCsPath = NormalizePath(inputItem.GetMetadata(ShaderCompilerConstants.ShaderCompile_RelativePathCSharp));
-                        hasMissingOutput |= !File.Exists(Path.Combine(CacheCSharpDirectory!, shaderFile.OutputCsPath));
+                        isOutdated |= !File.Exists(Path.Combine(CacheCSharpDirectory!, shaderFile.OutputCsPath));
                     }
                 }
                 else if (outputKind == ShaderOutputKind.Content)
@@ -263,7 +263,13 @@ namespace XenoAtom.ShaderCompiler.Tasks
                         for (var index = 0; index < deps.Length; index++)
                         {
                             var dep = deps[index];
-                            if (index > 0)
+                            if (dep.Length > 0 && dep[0] == ShaderCompilerConstants.DepsMissingFilePrefix)
+                            {
+                                isOutdated |= File.Exists(dep.Substring(1));
+                                continue;
+                            }
+
+                            if (depsBuilder.Length > 0)
                             {
                                 depsBuilder.Append(';');
                             }
@@ -294,11 +300,11 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 taskItem.SetMetadata("CopyToOutputDirectory", "PreserveNewest");
                 contentFiles.Add(taskItem);
 
-                hasMissingOutput |= !File.Exists(tarFilePath);
+                isOutdated |= !File.Exists(tarFilePath);
             }
 
             // Without the marker file, the target ShaderCompile is not up-to-date
-            if (hasMissingOutput && File.Exists(ShaderCompilerOutputMarkerFile))
+            if (isOutdated && File.Exists(ShaderCompilerOutputMarkerFile))
             {
                 File.Delete(ShaderCompilerOutputMarkerFile!);
             }

@@ -9,6 +9,11 @@ namespace XenoAtom.ShaderCompiler
     {
         public const string ShaderCompilerTrackingName = "ShaderCompileFilesProvider";
 
+        /// <summary>
+        /// The prefix, in a deps file, of a file that did not exist when an include was searched, and that would be used instead if it existed.
+        /// </summary>
+        public const char DepsMissingFilePrefix = '!';
+
         // Internal option
         public const string ShaderCompilerGlobalOption_test_empty_source_generator = nameof(ShaderCompilerGlobalOption_test_empty_source_generator);
 

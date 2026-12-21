@@ -20,7 +20,9 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
 {
     private readonly Dictionary<string, DateTime> _includeFilesLastWriteTime = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly Stack<ShaderCompilerContext> _contexts = new();
-    private readonly List<(string RelativeSpvPath, string FullSpvPath, ShaderOutputKind OutputKind, bool Compiled)> _processedFiles = new();
+    private readonly List<(string RelativeSpvPath, string FullSpvPath, ShaderOutputKind OutputKind)> _processedFiles = new();
+    private readonly List<string> _batchIncludeDirectories = new();
+    private volatile bool _hasOnlyPreprocessedFile;
 
     /// <summary>
     /// Gets or sets the current directory used to resolve relative paths.
@@ -85,6 +87,8 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
     public int Run(TextWriter output)
     {
         var inputFiles = InputFiles.ToList();
+        _batchIncludeDirectories.Clear();
+        _hasOnlyPreprocessedFile = false;
 
         var mergedOptionsBase = (ShaderFileOptions)this;
         if (BatchFile != null)
@@ -102,7 +106,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             CacheDirectory = batchOptions.CacheDirectory;
             MaxThreadCount = batchOptions.MaxThreadCount;
             CacheCSharpDirectory = batchOptions.CacheCSharpDirectory;
-            IncludeDirectories.AddRange(batchOptions.IncludeDirectories);
+            _batchIncludeDirectories.AddRange(batchOptions.IncludeDirectories);
             GenerateDepsFile = batchOptions.GenerateDepsFile;
             Incremental = batchOptions.Incremental;
             RootNamespace = batchOptions.RootNamespace;
@@ -186,7 +190,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             }
 
             // An archive with a missing shader would look complete, so keep the previous one until all shaders compile
-            if (runResult == 0)
+            if (runResult == 0 && !_hasOnlyPreprocessedFile)
             {
                 ProcessTar();
             }
@@ -215,7 +219,6 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
         if (CacheDirectory is null) return;
 
         // Collect all files to be included in the tar file
-        var hasNewCompiled = false;
         var files = new List<(string RelativePath, string SourcePath)>();
         ShaderOutputKind? outputKind = null;
         lock (_processedFiles)
@@ -227,7 +230,6 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
                     continue;
                 }
 
-                hasNewCompiled |= processedFile.Compiled;
                 files.Add((processedFile.RelativeSpvPath.Replace('\\', '/'), processedFile.FullSpvPath));
 
                 outputKind ??= processedFile.OutputKind;
@@ -258,28 +260,33 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
 
         files.Sort((a, b) => string.CompareOrdinal(a.RelativePath, b.RelativePath));
 
-        var isCompressed = outputKind == ShaderOutputKind.TarGz;
-        var outputFile = isCompressed ? tarGzFile : tarFile;
-        if (!hasNewCompiled && IsTarUpToDate(outputFile, isCompressed, files))
+        var archive = new MemoryStream();
+        if (outputKind == ShaderOutputKind.TarGz)
+        {
+            using var gzipStream = new GZipStream(archive, CompressionLevel.Optimal, true);
+            WriteTar(gzipStream, files);
+        }
+        else
+        {
+            WriteTar(archive, files);
+        }
+
+        // The same files give the same archive, so this comparison detects any change: a shader added, removed or compiled, or an archive not entirely written
+        var content = archive.GetBuffer().AsSpan(0, (int)archive.Length);
+        var outputFile = outputKind == ShaderOutputKind.TarGz ? tarGzFile : tarFile;
+        if (FileExists(outputFile) && content.SequenceEqual(File.ReadAllBytes(outputFile)))
         {
             return;
         }
 
         using var outputStream = FileCreate(outputFile);
-        if (isCompressed)
-        {
-            using var gzipStream = new GZipStream(outputStream, CompressionLevel.Optimal, true);
-            WriteTar(gzipStream, files);
-        }
-        else
-        {
-            WriteTar(outputStream, files);
-        }
+        outputStream.Write(content);
     }
 
-    private static void WriteTar(Stream stream, List<(string RelativePath, string SourcePath)> files)
+    private void WriteTar(Stream stream, List<(string RelativePath, string SourcePath)> files)
     {
-        using var tarWriter = new TarWriter(stream, TarEntryFormat.Pax, true);
+        // Contrary to Pax, the headers of the format Gnu don't contain the id of the process, which would make the archive different at each run
+        using var tarWriter = new TarWriter(stream, TarEntryFormat.Gnu, true);
         var directories = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (relativePath, sourcePath) in files)
         {
@@ -289,61 +296,28 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
                 var directory = relativePath[..(i + 1)];
                 if (directories.Add(directory))
                 {
-                    tarWriter.WriteEntry(new PaxTarEntry(TarEntryType.Directory, directory));
+                    tarWriter.WriteEntry(new GnuTarEntry(TarEntryType.Directory, directory) { ModificationTime = DateTimeOffset.UnixEpoch });
                 }
             }
 
             using var fileStream = File.OpenRead(sourcePath);
-            tarWriter.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, relativePath) { DataStream = fileStream });
+            tarWriter.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, relativePath)
+            {
+                DataStream = fileStream,
+                ModificationTime = FileGetLastWriteTimeUtc(sourcePath)
+            });
         }
     }
 
     /// <summary>
-    /// Checks that an archive contains the expected files, and that none of them has changed since.
+    /// Gets the include directories of this instance and of the current batch file.
     /// </summary>
-    private bool IsTarUpToDate(string tarFile, bool isCompressed, List<(string RelativePath, string SourcePath)> files)
-    {
-        if (!FileExists(tarFile))
-        {
-            return false;
-        }
+    internal IEnumerable<string> GetAllIncludeDirectories() => IncludeDirectories.Concat(_batchIncludeDirectories);
 
-        var tarLastWriteTime = FileGetLastWriteTimeUtc(tarFile);
-        foreach (var (_, sourcePath) in files)
-        {
-            if (GetCachedLastWriteTimeUtc(sourcePath) > tarLastWriteTime)
-            {
-                return false;
-            }
-        }
-
-        try
-        {
-            using var fileStream = File.OpenRead(tarFile);
-            using var tarReader = new TarReader(isCompressed ? new GZipStream(fileStream, CompressionMode.Decompress) : fileStream);
-            var index = 0;
-            while (tarReader.GetNextEntry() is { } entry)
-            {
-                if (entry.EntryType == TarEntryType.Directory)
-                {
-                    continue;
-                }
-
-                if (index == files.Count || entry.Name != files[index].RelativePath)
-                {
-                    return false;
-                }
-                index++;
-            }
-
-            return index == files.Count;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException)
-        {
-            // The archive was not entirely written
-            return false;
-        }
-    }
+    /// <summary>
+    /// Notifies that a file was only preprocessed: there is no SPIR-V to update an archive.
+    /// </summary>
+    internal void NotifyOnlyPreprocessedFile() => _hasOnlyPreprocessedFile = true;
 
     internal ShaderCompilerContext GetOrCreateCompilerContext()
     {
@@ -367,11 +341,11 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
         }
     }
 
-    internal void AddProcessedFile(string relativeOutputSpv, string outputSpv, ShaderOutputKind outputKind, bool compiled)
+    internal void AddProcessedFile(string relativeOutputSpv, string outputSpv, ShaderOutputKind outputKind)
     {
         lock (_processedFiles)
         {
-            _processedFiles.Add((relativeOutputSpv, outputSpv, outputKind, compiled));
+            _processedFiles.Add((relativeOutputSpv, outputSpv, outputKind));
         }
     }
 
