@@ -3,11 +3,9 @@
 // See license.txt file in the project root for full license information.
 
 using System.IO;
-using System.Text.RegularExpressions;
 using System.Text;
 using System;
 using System.Globalization;
-using System.Linq;
 
 namespace XenoAtom.ShaderCompiler
 {
@@ -16,8 +14,6 @@ namespace XenoAtom.ShaderCompiler
     /// </summary>
     public class ShaderCompilerHelper
     {
-        private static readonly Regex RegexMatchNonIdentifierCharacters = new(@"[^\w]+", RegexOptions.Compiled);
-
         /// <summary>
         /// Generates a C# file from a SPIR-V binary.
         /// </summary>
@@ -36,7 +32,8 @@ namespace XenoAtom.ShaderCompiler
                 csNames[i] = SanitizeName(csNames[i]);
             }
 
-            var builder = new StringBuilderIndented();
+            // A byte takes at most 5 characters, and usually fewer than 4
+            var builder = new StringBuilderIndented(1024 + spv.Length * 4);
             builder.AppendLine("using System;");
             builder.AppendLine();
 
@@ -74,7 +71,7 @@ namespace XenoAtom.ShaderCompiler
                 builder.AppendLine($"public static readonly byte[] {csFinalName} = new byte[]");
                 builder.AppendLine("#endif");
                 builder.OpenBlock();
-                builder.AppendLine($"{string.Join(", ", spv.ToArray().Select(b => b.ToString(CultureInfo.InvariantCulture)))}");
+                builder.AppendBytesLine(spv);
                 builder.Unindent();
                 builder.AppendLine("};");
 
@@ -94,31 +91,80 @@ namespace XenoAtom.ShaderCompiler
             var csContent = builder.ToString();
             return csContent;
 
-            static string SanitizeName(string name) => RegexMatchNonIdentifierCharacters.Replace(name, "_");
         }
 
-        private class StringBuilderIndented
+        /// <summary>
+        /// Makes a valid C# identifier by replacing each group of invalid characters by an underscore.
+        /// </summary>
+        private static string SanitizeName(string name)
         {
-            private readonly StringBuilder _builder = new();
+            var builder = new StringBuilder(name.Length + 1);
+            var isPreviousInvalid = false;
+            foreach (var c in name)
+            {
+                var isValid = IsIdentifierPart(c);
+                if (isValid)
+                {
+                    builder.Append(c);
+                }
+                else if (!isPreviousInvalid)
+                {
+                    builder.Append('_');
+                }
+                isPreviousInvalid = !isValid;
+            }
+
+            // An identifier cannot start with a digit
+            if (builder.Length > 0 && builder[0] != '_' && !char.IsLetter(builder[0]))
+            {
+                builder.Insert(0, '_');
+            }
+
+            return builder.ToString();
+        }
+
+        private static bool IsIdentifierPart(char c)
+        {
+            if (char.IsLetter(c)) return true;
+
+            var category = CharUnicodeInfo.GetUnicodeCategory(c);
+            return category is UnicodeCategory.DecimalDigitNumber or UnicodeCategory.ConnectorPunctuation or UnicodeCategory.NonSpacingMark;
+        }
+
+        private sealed class StringBuilderIndented
+        {
+            private readonly StringBuilder _builder;
             private int _indentLevel;
+
+            public StringBuilderIndented(int capacity) => _builder = new StringBuilder(capacity);
 
             public void AppendLine(string line)
             {
-                for (var i = 0; i < _indentLevel; i++)
-                {
-                    _builder.Append("    ");
-                }
+                AppendIndent();
                 _builder.AppendLine(line);
             }
 
             public void AppendLine()
             {
-                for (var i = 0; i < _indentLevel; i++)
+                AppendIndent();
+                _builder.AppendLine();
+            }
+
+            public void AppendBytesLine(ReadOnlySpan<byte> bytes)
+            {
+                AppendIndent();
+                for (var i = 0; i < bytes.Length; i++)
                 {
-                    _builder.Append("    ");
+                    if (i > 0)
+                    {
+                        _builder.Append(", ");
+                    }
+                    _builder.Append((int)bytes[i]);
                 }
                 _builder.AppendLine();
             }
+
+            private void AppendIndent() => _builder.Append(' ', _indentLevel * 4);
 
             public void OpenBlock()
             {

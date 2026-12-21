@@ -327,6 +327,19 @@ public class ShaderCompilerAppTests
         CollectionAssert.AreEqual(ReadSpv("Test1.vert.hlsl"), content.ToArray());
     }
 
+    [TestMethod]
+    [DataRow("Test.vert.hlsl.cs", "Test_vert_hlsl")]
+    [DataRow("Sub Folder/My-Test.frag.cs", "My_Test_frag")]
+    [DataRow("2d_blit.frag.cs", "_2d_blit_frag")]
+    public void GeneratedCSharpHasValidIdentifier(string path, string expectedName)
+    {
+        var text = ShaderCompilerHelper.GenerateCSharpFile([3, 2, 35, 7, 255], path, "Root", "Shaders", "Hello");
+
+        Assert.Contains($"public static ReadOnlySpan<byte> {expectedName} => new byte[]", text);
+        Assert.Contains("3, 2, 35, 7, 255", text);
+        Assert.Contains("/// Hello", text);
+    }
+
     private sealed record RunResult(int ExitCode, string Output, List<string> WrittenFiles);
 
     private RunResult Run(JsonShaderGlobalOptions options, Action<ShaderCompilerApp>? configure = null)
