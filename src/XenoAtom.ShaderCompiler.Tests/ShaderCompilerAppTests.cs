@@ -1,0 +1,423 @@
+// Copyright (c) Alexandre Mutel. All rights reserved.
+// Licensed under the BSD-Clause 2 license.
+// See license.txt file in the project root for full license information.
+
+using System.Buffers.Binary;
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Text.Json;
+
+namespace XenoAtom.ShaderCompiler.Tests;
+
+/// <summary>
+/// Tests of <see cref="ShaderCompilerApp"/> used as a library, without MSBuild.
+/// </summary>
+[TestClass]
+public class ShaderCompilerAppTests
+{
+    private const string VertexShader = """
+        float4 main(float4 position : POSITION) : SV_POSITION
+        {
+            return position;
+        }
+        """;
+
+    private const string TwoEntryPoints = """
+        float4 VSMain(float4 position : POSITION) : SV_POSITION
+        {
+            return position;
+        }
+
+        float4 main(float4 position : POSITION) : SV_POSITION
+        {
+            return position * 2.0;
+        }
+        """;
+
+    private const string InvalidShader = """
+        float4 main(float4 position : POSITION) : SV_POSITION
+        {
+            return position + @;
+        }
+        """;
+
+    private string _folder = string.Empty;
+
+    public TestContext TestContext { get; set; } = null!;
+
+    [TestInitialize]
+    public void Initialize()
+    {
+        // The rows of a test run in parallel
+        _folder = Path.Combine(AppContext.BaseDirectory, "ShaderCompilerAppTests", $"{TestContext.TestName}_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_folder);
+    }
+
+    [TestCleanup]
+    public void Cleanup() => Directory.Delete(_folder, true);
+
+    [TestMethod]
+    public void EntryPointOfFileIsUsed()
+    {
+        Write("Test.vert.hlsl", TwoEntryPoints);
+        var options = CreateBatch("Test.vert.hlsl");
+        options.InputFiles[0].EntryPoint = "VSMain";
+
+        AssertSuccess(Run(options));
+
+        Assert.AreEqual("VSMain", GetEntryPoint(ReadSpv("Test.vert.hlsl")));
+    }
+
+    [TestMethod]
+    public void EntryPointOfBatchIsUsed()
+    {
+        Write("Test.vert.hlsl", TwoEntryPoints);
+        var options = CreateBatch("Test.vert.hlsl");
+        options.EntryPoint = "VSMain";
+
+        AssertSuccess(Run(options));
+
+        Assert.AreEqual("VSMain", GetEntryPoint(ReadSpv("Test.vert.hlsl")));
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(4)]
+    public void MissingInputIsReportedAsError(int maxThreadCount)
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Missing.vert.hlsl", "Test.vert.hlsl");
+        options.MaxThreadCount = maxThreadCount.ToString();
+
+        var result = Run(options);
+
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.Contains($"{Path.Combine(_folder, "Missing.vert.hlsl")}(1): error: ", result.Output);
+        // The other shader is still compiled
+        ReadSpv("Test.vert.hlsl");
+    }
+
+    [TestMethod]
+    public void MissingStageIsReportedWithFullPath()
+    {
+        Write("Test.hlsl", VertexShader);
+
+        var result = Run(CreateBatch("Test.hlsl"));
+
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.StartsWith($"{Path.Combine(_folder, "Test.hlsl")}(1,1): error: Stage not specified", result.Output);
+    }
+
+    [TestMethod]
+    public void MissingIncludeIsReportedAsError()
+    {
+        Write("Test.vert.hlsl", $"\n#include \"not_there.hlsl\"\n{VertexShader}");
+
+        var result = Run(CreateBatch("Test.vert.hlsl"));
+
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.Contains($"{Path.Combine(_folder, "Test.vert.hlsl")}(2): error: ", result.Output);
+        Assert.Contains("not_there.hlsl", result.Output);
+    }
+
+    [TestMethod]
+    public void StageIsInferredFromExtensionInAnyCase()
+    {
+        Write("Test.VERT.HLSL", VertexShader);
+
+        AssertSuccess(Run(CreateBatch("Test.VERT.HLSL")));
+    }
+
+    [TestMethod]
+    public void DefineKeepsEqualSignsInValue()
+    {
+        Write("Test.vert.hlsl", """
+            #if !(IS_EQUAL)
+            #error The value of the define is truncated
+            #endif
+            float4 main(float4 position : POSITION) : SV_POSITION { return position; }
+            """);
+        var options = CreateBatch("Test.vert.hlsl");
+        options.Defines = "IS_EQUAL=1==1";
+
+        AssertSuccess(Run(options));
+    }
+
+    [TestMethod]
+    [DataRow("vulkan1.0", 0x00010000u)]
+    [DataRow("vulkan1.1", 0x00010300u)]
+    [DataRow("vulkan1.2", 0x00010500u)]
+    [DataRow("vulkan1.3", 0x00010600u)]
+    [DataRow("opengl4.5", 0x00010000u)]
+    public void TargetEnvSelectsSpirvVersion(string targetEnv, uint expectedVersion)
+    {
+        Write("Test.vert", "#version 450\nvoid main() { gl_Position = vec4(1.0); }\n");
+        var options = CreateBatch("Test.vert");
+        options.TargetEnv = targetEnv;
+
+        AssertSuccess(Run(options));
+
+        Assert.AreEqual(expectedVersion, BinaryPrimitives.ReadUInt32LittleEndian(ReadSpv("Test.vert").AsSpan(4)));
+    }
+
+    [TestMethod]
+    public void IncrementalDoesNothingWhenUpToDate()
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test.vert.hlsl");
+        AssertSuccess(Run(options));
+
+        var result = Run(options);
+
+        AssertSuccess(result);
+        Assert.IsEmpty(result.WrittenFiles);
+    }
+
+    [TestMethod]
+    [DataRow("namespace")]
+    [DataRow("class")]
+    [DataRow("description")]
+    [DataRow("include")]
+    [DataRow("define")]
+    public void IncrementalRecompilesWhenOptionChanges(string option)
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test.vert.hlsl");
+        AssertSuccess(Run(options));
+
+        switch (option)
+        {
+            case "namespace":
+                options.RootNamespace = "NewNamespace";
+                break;
+            case "class":
+                options.ClassName = "NewClass";
+                break;
+            case "description":
+                options.InputFiles[0].Description = "New description";
+                break;
+            case "include":
+                options.IncludeDirectories.Add("NewDirectory");
+                break;
+            case "define":
+                options.Defines = "NEW_DEFINE";
+                break;
+        }
+
+        var result = Run(options);
+
+        AssertSuccess(result);
+        Assert.Contains("Test.vert.hlsl.cs", result.WrittenFiles);
+        Assert.IsEmpty(Run(options).WrittenFiles);
+    }
+
+    [TestMethod]
+    [DataRow("spv/Test.vert.hlsl.spv")]
+    [DataRow("spv/Test.vert.hlsl.deps")]
+    [DataRow("cs/Test.vert.hlsl.cs")]
+    public void IncrementalRecompilesWhenOutputIsMissing(string output)
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test.vert.hlsl");
+        AssertSuccess(Run(options));
+
+        var outputFile = Path.Combine(_folder, output);
+        File.Delete(outputFile);
+
+        AssertSuccess(Run(options));
+        Assert.IsTrue(File.Exists(outputFile), $"The file `{outputFile}` was not generated again");
+    }
+
+    [TestMethod]
+    public void IncrementalRecompilesAfterFailureToWriteOutput()
+    {
+        Write("Test.vert.hlsl", TwoEntryPoints);
+        var options = CreateBatch("Test.vert.hlsl");
+        AssertSuccess(Run(options));
+
+        // The options change, but the compiler stops before it writes the SPIR-V
+        options.EntryPoint = "VSMain";
+        Assert.ThrowsExactly<IOException>(() => Run(options, app =>
+        {
+            var writeAllBytes = app.FileWriteAllBytes;
+            app.FileWriteAllBytes = (path, content) =>
+            {
+                if (path.EndsWith(".spv")) throw new IOException("Disk full");
+                writeAllBytes(path, content);
+            };
+        }));
+
+        AssertSuccess(Run(options));
+        Assert.AreEqual("VSMain", GetEntryPoint(ReadSpv("Test.vert.hlsl")));
+    }
+
+    [TestMethod]
+    [DataRow("tar")]
+    [DataRow("tar.gz")]
+    public void TarFollowsInputFiles(string outputKind)
+    {
+        Write("Test1.vert.hlsl", VertexShader);
+        Write("Test2.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test1.vert.hlsl", "Test2.vert.hlsl");
+        options.OutputKind = outputKind;
+
+        AssertSuccess(Run(options));
+        CollectionAssert.AreEqual(new[] { "Test1.vert.hlsl.spv", "Test2.vert.hlsl.spv" }, ReadTar(outputKind));
+
+        // Nothing changes: the archive is not written again
+        var tarFile = GetTarFile(outputKind);
+        var lastWriteTime = File.GetLastWriteTimeUtc(tarFile);
+        AssertSuccess(Run(options));
+        Assert.AreEqual(lastWriteTime, File.GetLastWriteTimeUtc(tarFile));
+
+        // A shader is removed: nothing is compiled, but the archive must not contain it anymore
+        options.InputFiles.RemoveAt(0);
+        AssertSuccess(Run(options));
+        CollectionAssert.AreEqual(new[] { "Test2.vert.hlsl.spv" }, ReadTar(outputKind));
+
+        // No shader goes to the archive anymore
+        options.OutputKind = "content";
+        AssertSuccess(Run(options));
+        Assert.IsFalse(File.Exists(tarFile), $"The file `{tarFile}` should have been deleted");
+    }
+
+    [TestMethod]
+    public void TarContainsDirectoriesAndReplacesOtherKind()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, "a", "b"));
+        Write("a/b/Test1.vert.hlsl", VertexShader);
+        Write("a/Test2.vert.hlsl", VertexShader);
+        var options = CreateBatch("a/b/Test1.vert.hlsl", "a/Test2.vert.hlsl");
+        options.OutputKind = "tar";
+        AssertSuccess(Run(options));
+        var expected = new[] { "a/", "a/Test2.vert.hlsl.spv", "a/b/", "a/b/Test1.vert.hlsl.spv" };
+        CollectionAssert.AreEqual(expected, ReadTar("tar"));
+
+        options.OutputKind = "tar.gz";
+        AssertSuccess(Run(options));
+        CollectionAssert.AreEqual(expected, ReadTar("tar.gz"));
+        Assert.IsFalse(File.Exists(GetTarFile("tar")));
+    }
+
+    [TestMethod]
+    public void TarIsUpdatedAfterFailure()
+    {
+        Write("Test1.vert.hlsl", TwoEntryPoints);
+        var options = CreateBatch("Test1.vert.hlsl");
+        options.OutputKind = "tar";
+        AssertSuccess(Run(options));
+
+        // Test1 is compiled again but Test2 fails: only the error of the shader is reported
+        Write("Test2.vert.hlsl", InvalidShader);
+        options.EntryPoint = "VSMain";
+        options.InputFiles.Add(CreateFile("Test2.vert.hlsl"));
+        var result = Run(options);
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.Contains("Test2.vert.hlsl(3): error: ", result.Output);
+
+        // Without Test2, Test1 is up-to-date but the archive must contain its last version
+        options.InputFiles.RemoveAt(1);
+        AssertSuccess(Run(options));
+        using var reader = new TarReader(File.OpenRead(GetTarFile("tar")));
+        var entry = reader.GetNextEntry();
+        Assert.IsNotNull(entry?.DataStream);
+        var content = new MemoryStream();
+        entry.DataStream.CopyTo(content);
+        CollectionAssert.AreEqual(ReadSpv("Test1.vert.hlsl"), content.ToArray());
+    }
+
+    private sealed record RunResult(int ExitCode, string Output, List<string> WrittenFiles);
+
+    private RunResult Run(JsonShaderGlobalOptions options, Action<ShaderCompilerApp>? configure = null)
+    {
+        var batchFile = Path.Combine(_folder, "batch.json");
+        File.WriteAllText(batchFile, JsonSerializer.Serialize(options, JsonShaderGenerationContext.Default.JsonShaderGlobalOptions));
+
+        var writtenFiles = new List<string>();
+        using var app = new ShaderCompilerApp
+        {
+            CurrentDirectory = _folder,
+            BatchFile = batchFile,
+            FileWriteAllBytes = (path, content) =>
+            {
+                lock (writtenFiles)
+                {
+                    writtenFiles.Add(Path.GetFileName(path));
+                }
+                File.WriteAllBytes(path, content);
+            }
+        };
+        configure?.Invoke(app);
+
+        var output = new StringWriter();
+        var exitCode = app.Run(output);
+        return new RunResult(exitCode, output.ToString(), writtenFiles);
+    }
+
+    private static void AssertSuccess(RunResult result) => Assert.AreEqual(0, result.ExitCode, result.Output);
+
+    private JsonShaderGlobalOptions CreateBatch(params string[] files)
+    {
+        var options = new JsonShaderGlobalOptions
+        {
+            CacheDirectory = Path.Combine(_folder, "spv"),
+            CacheCSharpDirectory = Path.Combine(_folder, "cs"),
+            RootNamespace = "Root",
+            ClassName = "Shaders",
+            OutputKind = "csharp",
+            GenerateDepsFile = true,
+            Incremental = true,
+        };
+        options.InputFiles.AddRange(files.Select(CreateFile));
+        return options;
+    }
+
+    private JsonShaderFile CreateFile(string file) => new()
+    {
+        InputFilePath = Path.Combine(_folder, file),
+        OutputSpvPath = $"{file}.spv",
+        OutputDepsPath = $"{file}.deps",
+        OutputCsPath = $"{file}.cs",
+    };
+
+    private void Write(string file, string content) => File.WriteAllText(Path.Combine(_folder, file), content);
+
+    private byte[] ReadSpv(string file) => File.ReadAllBytes(Path.Combine(_folder, "spv", $"{file}.spv"));
+
+    private string GetTarFile(string extension) => Path.Combine(_folder, "spv", $"Root.Shaders.{extension}");
+
+    private string[] ReadTar(string extension)
+    {
+        using var stream = File.OpenRead(GetTarFile(extension));
+        using var reader = new TarReader(extension == "tar.gz" ? new GZipStream(stream, CompressionMode.Decompress) : stream);
+        var names = new List<string>();
+        while (reader.GetNextEntry() is { } entry)
+        {
+            names.Add(entry.Name);
+        }
+        return names.ToArray();
+    }
+
+    /// <summary>
+    /// Gets the name of the entry point declared by a SPIR-V module.
+    /// </summary>
+    private static string GetEntryPoint(byte[] spv)
+    {
+        const int headerSize = 5 * sizeof(uint);
+        const int opEntryPoint = 15;
+
+        for (var offset = headerSize; offset < spv.Length;)
+        {
+            var instruction = BinaryPrimitives.ReadUInt32LittleEndian(spv.AsSpan(offset));
+            if ((instruction & 0xFFFF) == opEntryPoint)
+            {
+                // OpEntryPoint, execution model, id of the function, then the name
+                var name = spv.AsSpan(offset + 3 * sizeof(uint));
+                return System.Text.Encoding.UTF8.GetString(name[..name.IndexOf((byte)0)]);
+            }
+            offset += (int)(instruction >> 16) * sizeof(uint);
+        }
+
+        return string.Empty;
+    }
+}

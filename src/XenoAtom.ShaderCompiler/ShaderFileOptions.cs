@@ -130,7 +130,7 @@ public class ShaderFileOptions
         Append(stream, AutoBindUniforms);
         Append(stream, HlslIomap);
         Append(stream, Defines.Count);
-        var defines = Defines.OrderBy(x => x.Key).ToArray();
+        var defines = Defines.OrderBy(x => x.Key, StringComparer.Ordinal);
         foreach (var define in defines)
         {
             Append(stream, define.Key);
@@ -174,20 +174,12 @@ public class ShaderFileOptions
             HlslIomap = right.HlslIomap ?? left.HlslIomap,
         };
 
-        foreach (var define in left.Defines)
-        {
-            result.Defines.Add(define);
-        }
+        result.Defines.AddRange(left.Defines);
 
         foreach (var define in right.Defines)
         {
             // Remove any existing define with the same key
-            var removeList = result.Defines.Where(x => x.Key == define.Key).ToList();
-            foreach (var remove in removeList)
-            {
-                result.Defines.Remove(remove);
-            }
-
+            result.Defines.RemoveAll(x => x.Key == define.Key);
             result.Defines.Add(define);
         }
         

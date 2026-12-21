@@ -52,8 +52,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\dotnet-shaderc\dotnet-shaderc.csproj" />
-    <ProjectReference Include="..\XenoAtom.ShaderCompiler.SourceGen\XenoAtom.ShaderCompiler.SourceGen.csproj" />
-    <!-- The alias hides the types that the tasks compile from the sources of the library, they would conflict with the ones of the library -->
+    <!-- The aliases hide the types that these projects compile from the sources of the library, they would conflict with the ones of the library -->
+    <ProjectReference Include="..\XenoAtom.ShaderCompiler.SourceGen\XenoAtom.ShaderCompiler.SourceGen.csproj" Aliases="ShaderCompilerSourceGen" />
     <ProjectReference Include="..\XenoAtom.ShaderCompiler.Tasks\XenoAtom.ShaderCompiler.Tasks.csproj" Aliases="ShaderCompilerTasks" />
     <ProjectReference Include="..\XenoAtom.ShaderCompiler\XenoAtom.ShaderCompiler.csproj" />
   </ItemGroup>

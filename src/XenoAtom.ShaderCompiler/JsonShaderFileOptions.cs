@@ -153,12 +153,13 @@ namespace XenoAtom.ShaderCompiler
             var defines = Defines;
             if (!string.IsNullOrEmpty(defines))
             {
-
-                var defineList = defines.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var defineKeyValue in defineList)
+                foreach (var define in defines.Split(';', StringSplitOptions.RemoveEmptyEntries))
                 {
-                    var define = defineKeyValue.Split(new[] { '=' }, StringSplitOptions.RemoveEmptyEntries);
-                    runtime.Defines.Add(new(define[0], define.Length > 1 ? define[1] : null));
+                    // Only the first `=` is a separator: the value can be an expression such as `A==B`
+                    var index = define.IndexOf('=');
+                    var name = index > 0 ? define[..index] : define;
+                    var value = index > 0 && index + 1 < define.Length ? define[(index + 1)..] : null;
+                    runtime.Defines.Add(new(name, value));
                 }
             }
 

@@ -185,8 +185,11 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
                     });
             }
 
-            // Process remaining tar files
-            ProcessTar();
+            // An archive with a missing shader would look complete, so keep the previous one until all shaders compile
+            if (runResult == 0)
+            {
+                ProcessTar();
+            }
         }
         finally
         {
@@ -212,8 +215,8 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
         if (CacheDirectory is null) return;
 
         // Collect all files to be included in the tar file
-        bool hasNewCompiled = false;
-        var tarFiles = new List<(string RelativePath, string SourcePath)>();
+        var hasNewCompiled = false;
+        var files = new List<(string RelativePath, string SourcePath)>();
         ShaderOutputKind? outputKind = null;
         lock (_processedFiles)
         {
@@ -224,90 +227,121 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
                     continue;
                 }
 
-                if (processedFile.Compiled)
-                {
-                    hasNewCompiled = true;
-                }
+                hasNewCompiled |= processedFile.Compiled;
+                files.Add((processedFile.RelativeSpvPath.Replace('\\', '/'), processedFile.FullSpvPath));
 
-                var normalizedRelativeSpvPath = processedFile.RelativeSpvPath.Replace("\\", "/");
-                tarFiles.Add((normalizedRelativeSpvPath, processedFile.FullSpvPath));
-
-                if (!outputKind.HasValue)
-                {
-                    outputKind = processedFile.OutputKind;
-                }
-                else if (outputKind != processedFile.OutputKind)
+                outputKind ??= processedFile.OutputKind;
+                if (outputKind != processedFile.OutputKind)
                 {
                     throw GetCommandException("Error: Cannot mix tar and tar.gz files");
                 }
             }
         }
 
-        // Tar file name
-        var tarFile = Path.Combine(CacheDirectory!, $"{(string.IsNullOrEmpty(RootNamespace) ? "" : $"{RootNamespace}.")}{ClassName}{(outputKind == ShaderOutputKind.Tar ? ".tar" : ".tar.gz")}");
-        if (tarFiles.Count == 0)
+        var tarFile = Path.Combine(CacheDirectory, $"{(string.IsNullOrEmpty(RootNamespace) ? "" : $"{RootNamespace}.")}{ClassName}.tar");
+        var tarGzFile = $"{tarFile}.gz";
+
+        // Delete the archive of a previous run that is not generated anymore
+        if (outputKind != ShaderOutputKind.Tar && FileExists(tarFile))
         {
-            if (FileExists(tarFile))
+            FileDelete(tarFile);
+        }
+        if (outputKind != ShaderOutputKind.TarGz && FileExists(tarGzFile))
+        {
+            FileDelete(tarGzFile);
+        }
+
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        files.Sort((a, b) => string.CompareOrdinal(a.RelativePath, b.RelativePath));
+
+        var isCompressed = outputKind == ShaderOutputKind.TarGz;
+        var outputFile = isCompressed ? tarGzFile : tarFile;
+        if (!hasNewCompiled && IsTarUpToDate(outputFile, isCompressed, files))
+        {
+            return;
+        }
+
+        using var outputStream = FileCreate(outputFile);
+        if (isCompressed)
+        {
+            using var gzipStream = new GZipStream(outputStream, CompressionLevel.Optimal, true);
+            WriteTar(gzipStream, files);
+        }
+        else
+        {
+            WriteTar(outputStream, files);
+        }
+    }
+
+    private static void WriteTar(Stream stream, List<(string RelativePath, string SourcePath)> files)
+    {
+        using var tarWriter = new TarWriter(stream, TarEntryFormat.Pax, true);
+        var directories = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (relativePath, sourcePath) in files)
+        {
+            // Create an entry for each parent directory
+            for (var i = relativePath.IndexOf('/'); i >= 0; i = relativePath.IndexOf('/', i + 1))
             {
-                FileDelete(tarFile);
+                var directory = relativePath[..(i + 1)];
+                if (directories.Add(directory))
+                {
+                    tarWriter.WriteEntry(new PaxTarEntry(TarEntryType.Directory, directory));
+                }
             }
-            return;
+
+            using var fileStream = File.OpenRead(sourcePath);
+            tarWriter.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, relativePath) { DataStream = fileStream });
         }
+    }
 
-
-        if (!hasNewCompiled && FileExists(tarFile))
+    /// <summary>
+    /// Checks that an archive contains the expected files, and that none of them has changed since.
+    /// </summary>
+    private bool IsTarUpToDate(string tarFile, bool isCompressed, List<(string RelativePath, string SourcePath)> files)
+    {
+        if (!FileExists(tarFile))
         {
-            return;
+            return false;
         }
 
-        using var tarStream = FileCreate(tarFile);
-        var outputTarStream = (Stream)tarStream;
+        var tarLastWriteTime = FileGetLastWriteTimeUtc(tarFile);
+        foreach (var (_, sourcePath) in files)
+        {
+            if (GetCachedLastWriteTimeUtc(sourcePath) > tarLastWriteTime)
+            {
+                return false;
+            }
+        }
+
         try
         {
-
-            if (outputKind == ShaderOutputKind.TarGz)
+            using var fileStream = File.OpenRead(tarFile);
+            using var tarReader = new TarReader(isCompressed ? new GZipStream(fileStream, CompressionMode.Decompress) : fileStream);
+            var index = 0;
+            while (tarReader.GetNextEntry() is { } entry)
             {
-                outputTarStream = new GZipStream(tarStream, CompressionLevel.Optimal, true);
-            }
-
-            using var tarWriter = new TarWriter(outputTarStream, TarEntryFormat.Pax, true);
-            var directories = new HashSet<string>(StringComparer.Ordinal);
-
-            tarFiles.Sort((a, b) => string.Compare(a.RelativePath, b.RelativePath, StringComparison.Ordinal));
-            foreach (var (relativePath, sourcePath) in tarFiles)
-            {   
-                var directory = Path.GetDirectoryName(relativePath);
-                if (!string.IsNullOrEmpty(directory))
+                if (entry.EntryType == TarEntryType.Directory)
                 {
-                    var splitDirectory = directory.Split("/", StringSplitOptions.RemoveEmptyEntries);
-                    for (int i = 0; i < splitDirectory.Length; i++)
-                    {
-                        var subDirectory = $"{string.Join("/", splitDirectory.Take(i + 1))}/";
-                        if (directories.Contains(subDirectory))
-                        {
-                            continue;
-                        }
-
-                        var dirEntry = new PaxTarEntry(TarEntryType.Directory, subDirectory);
-                        tarWriter.WriteEntry(dirEntry);
-                        directories.Add(subDirectory);
-                    }
+                    continue;
                 }
 
-                var fileEntry = new PaxTarEntry(TarEntryType.RegularFile, relativePath);
-                using var fileStream = File.OpenRead(sourcePath);
-                fileEntry.DataStream = fileStream;
-
-                tarWriter.WriteEntry(fileEntry);
+                if (index == files.Count || entry.Name != files[index].RelativePath)
+                {
+                    return false;
+                }
+                index++;
             }
 
+            return index == files.Count;
         }
-        finally
+        catch (Exception ex) when (ex is IOException or InvalidDataException)
         {
-            if (outputTarStream != tarStream)
-            {
-                outputTarStream.Dispose();
-            }
+            // The archive was not entirely written
+            return false;
         }
     }
 

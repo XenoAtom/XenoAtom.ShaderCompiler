@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Hashing;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -20,6 +21,9 @@ namespace XenoAtom.ShaderCompiler;
 /// </summary>
 internal unsafe partial class ShaderCompilerContext : IDisposable
 {
+    // A new version of the compiler can generate another output for the same input
+    private static readonly string CompilerVersion = typeof(ShaderCompilerContext).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
+
     private readonly ShaderCompilerApp _app;
     private readonly HashSet<string> _includedFiles = new();
     private readonly List<string> _allIncludeDirectories = new();
@@ -88,94 +92,24 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         {
             outputDepsPath = _app.CacheDirectory != null ? Path.Combine(_app.CacheDirectory, shaderFile.OutputDepsPath) : shaderFile.OutputDepsPath;
         }
-        
-        bool compileShader = false;
 
-        var hashOfOptions = mergedOptions.Hash(_xxHash128, _hashStream);
-
-        // Incremental? Check if we need to recompile
-        if (_app.Incremental &&
-            _app.GenerateDepsFile &&
-            outputDepsPath != null &&
-            outputSpvPath != null &&
-            _app.FileExists(outputSpvPath) &&
-            _app.FileExists(inputFilePath) &&
-            (csFileToGenerate == null || _app.FileExists(csFileToGenerate)))
+        var hashOfOptions = Hash(mergedOptions, shaderFile, csFileToGenerate != null);
+        if (IsUpToDate(inputFilePath, outputSpvPath, outputDepsPath, csFileToGenerate, hashOfOptions))
         {
-            var inputLastWriteTime = _app.GetCachedLastWriteTimeUtc(inputFilePath);
-            var outputLastWriteTime = _app.GetCachedLastWriteTimeUtc(outputSpvPath);
-
-            if (csFileToGenerate != null)
-            {
-                var csLastWriteTime = _app.GetCachedLastWriteTimeUtc(csFileToGenerate);
-                if (inputLastWriteTime > csLastWriteTime)
-                {
-                    compileShader = true;
-                    goto checkCompileShader;
-                }
-            }
-
-            // If the input file is newer than the output file, we need to recompile
-            if (inputLastWriteTime > outputLastWriteTime)
-            {
-                compileShader = true;
-            }
-            else
-            {
-
-                // If any of the include files is newer than the output file, we need to recompile
-                var includeDeps = _app.FileReadAllText(outputDepsPath);
-                ReadOnlySpan<string> includeDepsLines = includeDeps.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries);
-
-                // First entry in the deps file is the hash
-                if (includeDepsLines.Length == 0 || !Guid.TryParse(includeDepsLines[0], out var guid) || guid != hashOfOptions)
-                {
-                    compileShader = true;
-                    goto checkCompileShader;
-                }
-
-                // Following entries are the include files
-                foreach (var includeDep in includeDepsLines[1..])
-                {
-                    if (_app.FileExists(includeDep))
-                    {
-                        var lastWriteTime = _app.GetCachedLastWriteTimeUtc(includeDep);
-                        if (lastWriteTime > outputLastWriteTime)
-                        {
-                            compileShader = true;
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        // If the include file doesn't exist, we need to recompile
-                        // (it might have been deleted)
-                        compileShader = true;
-                        break;
-                    }
-                }
-            }
-        }
-        else
-        {
-            compileShader = true;
-        }
-
-        checkCompileShader:
-
-        // Notify what we have been compiled (for tar/tar.gz postprocessing)
-        if (outputKind.HasValue && outputSpvPath != null && shaderFile.OutputSpvPath != null)
-        {
-            App.AddProcessedFile(shaderFile.OutputSpvPath, outputSpvPath, outputKind.Value, compileShader);
-        }
-
-        // Do we need to compile the shader?
-        if (!compileShader)
-        {
+            AddProcessedFile(shaderFile, outputKind, outputSpvPath, compiled: false);
             return true;
         }
 
-        var shaderText = _app.FileReadAllText(Path.Combine(_app.CurrentDirectory, inputFileName));
+        string shaderText;
+        try
+        {
+            shaderText = _app.FileReadAllText(inputFilePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            WriteLines(output, [$"{inputFilePath}(1): error: {ex.Message}"]);
+            return false;
+        }
 
         var rcOptions = shaderc_compile_options_initialize();
         try
@@ -192,16 +126,8 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             delegate* unmanaged[Cdecl]<void*, shaderc_include_result*, void> includeResultReleaser = &IncludeResultReleaser;
             shaderc_compile_options_set_include_callbacks(rcOptions, includeCallback, includeResultReleaser, (void*)GCHandle.ToIntPtr(_handle));
 
-            bool hasHlslFileName = inputFileName.EndsWith(".hlsl");
-            var sourceLanguage = shaderc_source_language.shaderc_source_language_glsl;
-            if (mergedOptions.SourceLanguage.HasValue)
-            {
-                sourceLanguage = mergedOptions.SourceLanguage.Value;
-            }
-            else
-            {
-                sourceLanguage = hasHlslFileName ? shaderc_source_language.shaderc_source_language_hlsl : shaderc_source_language.shaderc_source_language_glsl;
-            }
+            var isHlslFileName = inputFileName.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase);
+            var sourceLanguage = mergedOptions.SourceLanguage ?? (isHlslFileName ? shaderc_source_language.shaderc_source_language_hlsl : shaderc_source_language.shaderc_source_language_glsl);
             shaderc_compile_options_set_source_language(rcOptions, sourceLanguage);
             bool isHlsl = sourceLanguage == shaderc_source_language.shaderc_source_language_hlsl;
 
@@ -247,7 +173,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
 
             if (isHlsl)
             {
-                if (isHlsl && mergedOptions.HlslOffsets.HasValue)
+                if (mergedOptions.HlslOffsets.HasValue)
                 {
                     shaderc_compile_options_set_hlsl_offsets(rcOptions, mergedOptions.HlslOffsets.Value);
                 }
@@ -278,12 +204,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                 shaderc_compile_options_set_auto_bind_uniforms(rcOptions, mergedOptions.AutoBindUniforms.Value);
             }
 
-            //if (ImageBindingBase.HasValue)
-            //{
-            //    shaderc_compile_options_set_binding_base(options, ImageBindingBase.Value);
-            //}
-
-            bool hasShaderSelectionFromFileName = false;
+            var hasShaderSelectionFromFileName = false;
             shaderc_shader_kind shaderKind;
 
             if (mergedOptions.ShaderStage.HasValue)
@@ -292,37 +213,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             }
             else
             {
-                shaderKind = shaderc_shader_kind.shaderc_glsl_infer_from_source;
-                if (inputFileName.EndsWith(".vert.hlsl") || inputFileName.EndsWith(".vert"))
-                {
-                    shaderKind = shaderc_shader_kind.shaderc_vertex_shader;
-                    hasShaderSelectionFromFileName = true;
-                }
-                else if (inputFileName.EndsWith(".frag.hlsl") || inputFileName.EndsWith(".frag"))
-                {
-                    shaderKind = shaderc_shader_kind.shaderc_fragment_shader;
-                    hasShaderSelectionFromFileName = true;
-                }
-                else if (inputFileName.EndsWith(".comp.hlsl") || inputFileName.EndsWith(".comp"))
-                {
-                    shaderKind = shaderc_shader_kind.shaderc_compute_shader;
-                    hasShaderSelectionFromFileName = true;
-                }
-                else if (inputFileName.EndsWith(".geom.hlsl") || inputFileName.EndsWith(".geom"))
-                {
-                    shaderKind = shaderc_shader_kind.shaderc_geometry_shader;
-                    hasShaderSelectionFromFileName = true;
-                }
-                else if (inputFileName.EndsWith(".tesc.hlsl") || inputFileName.EndsWith(".tesc"))
-                {
-                    shaderKind = shaderc_shader_kind.shaderc_tess_control_shader;
-                    hasShaderSelectionFromFileName = true;
-                }
-                else if (inputFileName.EndsWith(".tese.hlsl") || inputFileName.EndsWith(".tese"))
-                {
-                    shaderKind = shaderc_shader_kind.shaderc_tess_evaluation_shader;
-                    hasShaderSelectionFromFileName = true;
-                }
+                hasShaderSelectionFromFileName = TryGetShaderKindFromFileName(isHlslFileName ? inputFileName.AsSpan(0, inputFileName.Length - ".hlsl".Length) : inputFileName, out shaderKind);
             }
 
             shaderc_compilation_result_t result;
@@ -332,7 +223,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             // Clear the list of included files
             _includedFiles.Clear();
 
-            var entryPoint = _app.EntryPoint ?? "main";
+            var entryPoint = mergedOptions.EntryPoint ?? "main";
             switch (mergedOptions.CompilerMode ?? ShaderCompilerMode.Default)
             {
                 case ShaderCompilerMode.Default:
@@ -351,48 +242,20 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                     throw new ArgumentOutOfRangeException();
             }
 
-            var status = shaderc_result_get_compilation_status(result);
-            if (status != shaderc_compilation_status_success)
-            {
-                string[] lines;
-                if (status == shaderc_compilation_status_invalid_stage)
-                {
-                    var errorMessage = $"{Path.GetFullPath(inputFileName)}(1,1): error: Stage not specified by #pragma or not inferred from file extension";
-                    lines = [errorMessage];
-                }
-                else
-                {
-                    var errorMessage = shaderc_result_get_error_message(result);
-                    if (!string.IsNullOrEmpty(errorMessage))
-                    {
-                        lines = ParseLines(errorMessage, status == shaderc_compilation_status.shaderc_compilation_status_compilation_error);
-                    }
-                    else
-                    {
-                        lines = [$"Error: {status}"];
-                    }
-                }
-
-                lock (output)
-                {
-                    foreach (var line in lines)
-                    {
-                        output.WriteLine(line);
-                    }
-                }
-                return false;
-            }
-
-            var data = shaderc_result_get_bytes(result);
-            var size = shaderc_result_get_length(result);
-            var span = new Span<byte>(data, (int)size);
-            var buffer = span.ToArray();
-
             try
             {
+                var status = shaderc_result_get_compilation_status(result);
+                if (status != shaderc_compilation_status_success)
+                {
+                    WriteLines(output, GetErrorLines(result, status, inputFilePath));
+                    return false;
+                }
+
+                var span = new ReadOnlySpan<byte>(shaderc_result_get_bytes(result), checked((int)shaderc_result_get_length(result)));
+
                 if (defaultOutputExtension == null)
                 {
-                    var text = Encoding.UTF8.GetString(buffer);
+                    var text = Encoding.UTF8.GetString(span);
                     lock (output)
                     {
                         output.Write(text);
@@ -401,69 +264,25 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                 else
                 {
                     string outputFile;
-                    if (_app.OutputFile == null)
-                    {
-                        if (outputSpvPath != null)
-                        {
-                            outputFile = outputSpvPath;
-                        }
-                        else
-                        {
-                            if (hasShaderSelectionFromFileName)
-                            {
-                                outputFile = $"{inputFileName}{defaultOutputExtension}";
-                            }
-                            else
-                            {
-                                outputFile = Path.ChangeExtension(inputFileName, defaultOutputExtension);
-                            }
-                        }
-                    }
-                    else
+                    if (_app.OutputFile != null)
                     {
                         outputFile = _app.OutputFile;
                     }
-
-                    var outputDirectory = Path.GetDirectoryName(outputFile);
-                    if (!string.IsNullOrEmpty(outputDirectory) && !Directory.Exists(outputDirectory))
+                    else if (outputSpvPath != null)
                     {
-                        Directory.CreateDirectory(outputDirectory);
+                        outputFile = outputSpvPath;
                     }
-                    
-                    if (_app.GenerateDepsFile)
+                    else if (hasShaderSelectionFromFileName)
                     {
-                        var depsFile = outputDepsPath;
-                        if (string.IsNullOrEmpty(depsFile))
-                        {
-                            depsFile = Path.ChangeExtension(outputFile, ".deps");
-                        }
-
-                        var depsContentBuilder = new StringBuilder();
-                        depsContentBuilder.AppendLine(hashOfOptions.ToString());
-                        foreach (var includedFile in _includedFiles.ToList().Order(StringComparer.Ordinal))
-                        {
-                            depsContentBuilder.AppendLine(includedFile);
-                        }
-
-                        var depsContent = depsContentBuilder.ToString();
-
-                        _app.FileWriteAllBytes(depsFile, Encoding.UTF8.GetBytes(depsContent));
+                        outputFile = $"{inputFileName}{defaultOutputExtension}";
+                    }
+                    else
+                    {
+                        outputFile = Path.ChangeExtension(inputFileName, defaultOutputExtension);
                     }
 
-                    if (csFileToGenerate != null)
-                    {
-                        var csharpContent = ShaderCompilerHelper.GenerateCSharpFile(buffer, shaderFile.OutputCSharpPath!, _app.RootNamespace ?? "", _app.ClassName ?? "CompiledShaders", shaderFile.Description);
-
-                        var csharpDirectory = Path.GetDirectoryName(csFileToGenerate);
-                        if (!string.IsNullOrEmpty(csharpDirectory) && !Directory.Exists(csharpDirectory))
-                        {
-                            Directory.CreateDirectory(csharpDirectory);
-                        }
-
-                        _app.FileWriteAllBytes(csFileToGenerate, Encoding.UTF8.GetBytes(csharpContent));
-                    }
-
-                    _app.FileWriteAllBytes(outputFile, buffer);
+                    WriteOutputs(shaderFile, span, outputFile, outputDepsPath, csFileToGenerate, hashOfOptions);
+                    AddProcessedFile(shaderFile, outputKind, outputSpvPath, compiled: true);
                 }
             }
             finally
@@ -477,6 +296,197 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Checks if the outputs of a previous run can be reused.
+    /// </summary>
+    private bool IsUpToDate(string inputFilePath, string? outputSpvPath, string? outputDepsPath, string? csFileToGenerate, Guid hashOfOptions)
+    {
+        if (!_app.Incremental ||
+            outputDepsPath is null ||
+            outputSpvPath is null ||
+            !_app.FileExists(inputFilePath) ||
+            !_app.FileExists(outputSpvPath) ||
+            !_app.FileExists(outputDepsPath) ||
+            (csFileToGenerate != null && !_app.FileExists(csFileToGenerate)))
+        {
+            return false;
+        }
+
+        // First entry in the deps file is the hash, the following entries are the include files
+        var depsLines = _app.FileReadAllText(outputDepsPath).Split(["\r\n", "\r", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        if (depsLines.Length == 0 || !Guid.TryParse(depsLines[0], out var guid) || guid != hashOfOptions)
+        {
+            return false;
+        }
+
+        var outputLastWriteTime = _app.GetCachedLastWriteTimeUtc(outputSpvPath);
+        if (csFileToGenerate != null)
+        {
+            var csLastWriteTime = _app.GetCachedLastWriteTimeUtc(csFileToGenerate);
+            if (csLastWriteTime < outputLastWriteTime)
+            {
+                outputLastWriteTime = csLastWriteTime;
+            }
+        }
+
+        if (_app.GetCachedLastWriteTimeUtc(inputFilePath) > outputLastWriteTime)
+        {
+            return false;
+        }
+
+        foreach (var includedFile in depsLines.AsSpan(1))
+        {
+            // An include file that was deleted might be found in another directory
+            if (!_app.FileExists(includedFile) || _app.GetCachedLastWriteTimeUtc(includedFile) > outputLastWriteTime)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Notifies that the SPIR-V of a shader is available (for tar/tar.gz postprocessing).
+    /// </summary>
+    private void AddProcessedFile(ShaderFile shaderFile, ShaderOutputKind? outputKind, string? outputSpvPath, bool compiled)
+    {
+        if (outputKind.HasValue && outputSpvPath != null && shaderFile.OutputSpvPath != null)
+        {
+            _app.AddProcessedFile(shaderFile.OutputSpvPath, outputSpvPath, outputKind.Value, compiled);
+        }
+    }
+
+    private void WriteOutputs(ShaderFile shaderFile, ReadOnlySpan<byte> spv, string outputFile, string? outputDepsPath, string? csFileToGenerate, Guid hashOfOptions)
+    {
+        CreateDirectoryOfFile(outputFile);
+
+        string? depsFile = null;
+        if (_app.GenerateDepsFile)
+        {
+            depsFile = string.IsNullOrEmpty(outputDepsPath) ? Path.ChangeExtension(outputFile, ".deps") : outputDepsPath;
+            CreateDirectoryOfFile(depsFile);
+
+            // The deps file states that the other outputs are up-to-date: it must not exist while they are written, in case the compiler is stopped
+            if (_app.FileExists(depsFile))
+            {
+                _app.FileDelete(depsFile);
+            }
+        }
+
+        if (csFileToGenerate != null)
+        {
+            var csharpContent = ShaderCompilerHelper.GenerateCSharpFile(spv, shaderFile.OutputCSharpPath!, _app.RootNamespace ?? "", _app.ClassName ?? "CompiledShaders", shaderFile.Description);
+            CreateDirectoryOfFile(csFileToGenerate);
+            _app.FileWriteAllBytes(csFileToGenerate, Encoding.UTF8.GetBytes(csharpContent));
+        }
+
+        _app.FileWriteAllBytes(outputFile, spv.ToArray());
+
+        if (depsFile != null)
+        {
+            var depsContentBuilder = new StringBuilder();
+            depsContentBuilder.Append(hashOfOptions).AppendLine();
+            foreach (var includedFile in _includedFiles.Order(StringComparer.Ordinal))
+            {
+                depsContentBuilder.AppendLine(includedFile);
+            }
+
+            _app.FileWriteAllBytes(depsFile, Encoding.UTF8.GetBytes(depsContentBuilder.ToString()));
+        }
+    }
+
+    private static void CreateDirectoryOfFile(string file)
+    {
+        var directory = Path.GetDirectoryName(file);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+    }
+
+    /// <summary>
+    /// Calculates a hash of everything, apart from the content of the files, that has an influence on the outputs of a shader.
+    /// </summary>
+    private Guid Hash(ShaderFileOptions mergedOptions, ShaderFile shaderFile, bool generateCSharp)
+    {
+        var hashOfOptions = mergedOptions.Hash(_xxHash128, _hashStream);
+
+        _xxHash128.Reset();
+        _xxHash128.Append(MemoryMarshal.AsBytes(new ReadOnlySpan<Guid>(in hashOfOptions)));
+        AppendToHash(CompilerVersion);
+        foreach (var includeDirectory in _allIncludeDirectories)
+        {
+            AppendToHash(includeDirectory);
+        }
+
+        if (generateCSharp)
+        {
+            AppendToHash(shaderFile.OutputCSharpPath);
+            AppendToHash(shaderFile.Description);
+            AppendToHash(_app.RootNamespace);
+            AppendToHash(_app.ClassName);
+        }
+
+        return Unsafe.BitCast<UInt128, Guid>(_xxHash128.GetCurrentHashAsUInt128());
+    }
+
+    private void AppendToHash(string? value)
+    {
+        var length = value?.Length ?? -1;
+        _xxHash128.Append(MemoryMarshal.AsBytes(new ReadOnlySpan<int>(in length)));
+        _xxHash128.Append(MemoryMarshal.AsBytes(value.AsSpan()));
+    }
+
+    private static bool TryGetShaderKindFromFileName(ReadOnlySpan<char> fileName, out shaderc_shader_kind shaderKind)
+    {
+        ReadOnlySpan<(string Extension, shaderc_shader_kind Kind)> extensions =
+        [
+            (".vert", shaderc_shader_kind.shaderc_vertex_shader),
+            (".frag", shaderc_shader_kind.shaderc_fragment_shader),
+            (".comp", shaderc_shader_kind.shaderc_compute_shader),
+            (".geom", shaderc_shader_kind.shaderc_geometry_shader),
+            (".tesc", shaderc_shader_kind.shaderc_tess_control_shader),
+            (".tese", shaderc_shader_kind.shaderc_tess_evaluation_shader),
+        ];
+
+        foreach (var (extension, kind) in extensions)
+        {
+            if (fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            {
+                shaderKind = kind;
+                return true;
+            }
+        }
+
+        shaderKind = shaderc_shader_kind.shaderc_glsl_infer_from_source;
+        return false;
+    }
+
+    private static string[] GetErrorLines(shaderc_compilation_result_t result, shaderc_compilation_status status, string inputFilePath)
+    {
+        if (status == shaderc_compilation_status_invalid_stage)
+        {
+            return [$"{Path.GetFullPath(inputFilePath)}(1,1): error: Stage not specified by #pragma or not inferred from file extension"];
+        }
+
+        var errorMessage = shaderc_result_get_error_message(result);
+        return string.IsNullOrEmpty(errorMessage)
+            ? [$"{Path.GetFullPath(inputFilePath)}(1): error: {status}"]
+            : ParseLines(errorMessage, status == shaderc_compilation_status.shaderc_compilation_status_compilation_error);
+    }
+
+    private static void WriteLines(TextWriter output, string[] lines)
+    {
+        lock (output)
+        {
+            foreach (var line in lines)
+            {
+                output.WriteLine(line);
+            }
+        }
     }
 
     [GeneratedRegex(@"(?<path>.*?)(:(?<line>\d+))?: (?<kind>error|warning): (?<message>.*)")]
@@ -568,16 +578,26 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             }
 
             include_found:
-            return includeResult;
+            if (includeResult->content == null)
+            {
+                SetIncludeError(includeResult, $"Cannot find the include file `{requestedSource}`");
+            }
         }
-        catch
+        catch (Exception ex)
         {
-            // ignore
+            // An exception cannot go through the native code
+            SetIncludeError(includeResult, $"Cannot read the include file `{requestedSource}`: {ex.Message}");
         }
 
         return includeResult;
     }
 
+    private static void SetIncludeError(shaderc_include_result* includeResult, string message)
+    {
+        // shaderc expects the message in the content, and an empty name for the source
+        includeResult->content = AllocateString(message, out includeResult->content_length);
+        includeResult->source_name_length = 0;
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void IncludeResultReleaser(void* userData, shaderc_include_result* includeResult)
