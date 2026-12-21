@@ -2,6 +2,8 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <IsPackable>true</IsPackable>
+    <!-- The package has no library and works with any target framework -->
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>XenoAtom.ShaderCompiler.Build</PackageId>
@@ -56,14 +58,12 @@
       <_BuildDir>$(IntermediateOutputPath)PackageDependency/%(ShaderProjectToReference.OutputDir)/</_BuildDir>
     </PropertyGroup>
     <Message Importance="high" Text="Building %(ShaderProjectToReference.Identity) into $(_BuildDir)" />
-    <!--<Message Importance="high" Text="Building %(ShaderProjectToReference.Identity) into $(_BuildDir)" />-->
-    <!-- We actually perform a publish of dotnet-shaderc into build/bin folder -->
+    <!-- We actually perform a publish of dotnet-shaderc into build/bin folder. It is run by dotnet exec, so it doesn't need an executable for the current platform. -->
     <RemoveDir Directories="$(_BuildDir)" />
-    <Exec Command="dotnet publish -c Release %(ShaderProjectToReference.FullPath) --output $(_BuildDir)/" />
+    <Exec Command="dotnet publish -c Release %(ShaderProjectToReference.FullPath) --output $(_BuildDir)/ -p:UseAppHost=false" />
     <!-- Remove extras files not required for packaging the NuGet package -->
     <ItemGroup>
-      <_FilesToDelete Include="$(_BuildDir)*.pdb" />
-      <_FilesToDelete Include="$(_BuildDir)*.exe" />
+      <_FilesToDelete Include="$(_BuildDir)*.pdb;$(_BuildDir)*.xml" />
     </ItemGroup>
     <Delete Files="@(_FilesToDelete)" />
     <!-- Create the content of the package here -->
@@ -74,6 +74,5 @@
       </_ItemToPack>
       <None Include="@(_ItemToPack)" />
     </ItemGroup>
-    <!--<Message Importance="high" Text="Packaging %(_ItemToPack.FullPath) %(_ItemToPack.PackagePath)" />-->
   </Target>
 </Project>
