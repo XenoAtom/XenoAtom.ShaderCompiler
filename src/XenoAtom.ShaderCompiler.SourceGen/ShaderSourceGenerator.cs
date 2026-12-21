@@ -2,6 +2,8 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 using System;
+using System.Globalization;
+using System.Text;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -72,9 +74,30 @@ namespace XenoAtom.ShaderCompiler.SourceGen
             {
                 if (nameAndContent.Item1 != null && nameAndContent.Item2 != null)
                 {
-                    spc.AddSource(nameAndContent.Item1, nameAndContent.Item2);
+                    spc.AddSource(GetHintName(nameAndContent.Item1), nameAndContent.Item2);
                 }
             });
+        }
+
+        /// <summary>
+        /// Encodes the characters of a path that Roslyn doesn't allow in the name of a generated file.
+        /// </summary>
+        private static string GetHintName(string path)
+        {
+            var builder = new StringBuilder(path.Length);
+            foreach (var c in path)
+            {
+                if (char.IsLetterOrDigit(c) || ".,-+_ ()[]{}/\\".IndexOf(c) >= 0)
+                {
+                    builder.Append(c);
+                }
+                else
+                {
+                    builder.Append('{').Append(((int)c).ToString("X4", CultureInfo.InvariantCulture)).Append('}');
+                }
+            }
+
+            return builder.ToString();
         }
     }
 }

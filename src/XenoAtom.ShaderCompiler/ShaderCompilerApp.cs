@@ -264,16 +264,25 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
         }
 
         // Delete the archive of a previous run that is not generated anymore
-        if (outputKind != ShaderOutputKind.Tar && FileExists(tarFile))
-        {
-            FileDelete(tarFile);
-        }
-        if (outputKind != ShaderOutputKind.TarGz && FileExists(tarGzFile))
-        {
-            FileDelete(tarGzFile);
-        }
+        return (outputKind == ShaderOutputKind.Tar || DeleteArchive(tarFile, output)) &&
+               (outputKind == ShaderOutputKind.TarGz || DeleteArchive(tarGzFile, output));
+    }
 
-        return true;
+    private bool DeleteArchive(string archiveFile, TextWriter output)
+    {
+        try
+        {
+            if (FileExists(archiveFile))
+            {
+                FileDelete(archiveFile);
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            output.WriteLine($"{archiveFile}(1): error: Cannot delete the archive. {ex.Message}");
+            return false;
+        }
     }
 
     private void WriteArchive(string outputFile, bool isCompressed, List<(string RelativePath, string SourcePath)> files)

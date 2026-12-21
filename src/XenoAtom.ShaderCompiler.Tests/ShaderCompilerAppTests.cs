@@ -394,6 +394,25 @@ public class ShaderCompilerAppTests
     }
 
     [TestMethod]
+    public void TarThatCannotBeDeletedIsReported()
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test.vert.hlsl");
+        options.OutputKind = "tar";
+        AssertSuccess(Run(options));
+
+        options.OutputKind = "tar.gz";
+        var result = Run(options, app => app.FileDelete = path =>
+        {
+            if (path.EndsWith(".tar")) throw new IOException("In use");
+            File.Delete(path);
+        });
+
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.Contains("Root.Shaders.tar(1): error: Cannot delete the archive. In use", result.Output);
+    }
+
+    [TestMethod]
     public void IncludeIsRelativeToFileInCurrentDirectory()
     {
         Directory.CreateDirectory(Path.Combine(_folder, "nested"));

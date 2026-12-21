@@ -178,9 +178,9 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 var depsPath = Path.Combine(cacheDirectory, relativeDepsPath);
                 var spvPath = Path.Combine(cacheDirectory, relativeSpvPath);
 
-                var item = new TaskItem(spvPath);
-                item.SetMetadata(ShaderCompilerConstants.ShaderCompile_PathDeps, depsPath);
-                item.SetMetadata(ShaderCompilerConstants.ShaderCompile_SourceFile, sourceShaderFile);
+                var item = new TaskItem(Escape(spvPath));
+                item.SetMetadata(ShaderCompilerConstants.ShaderCompile_PathDeps, Escape(depsPath));
+                item.SetMetadata(ShaderCompilerConstants.ShaderCompile_SourceFile, Escape(sourceShaderFile));
 
                 var shaderFile = new JsonShaderFile()
                 {
@@ -229,8 +229,8 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 }
                 else if (outputKind == ShaderOutputKind.Content)
                 {
-                    var taskItem = new TaskItem(spvPath);
-                    taskItem.SetMetadata("Link", relativeSpvPath);
+                    var taskItem = new TaskItem(Escape(spvPath));
+                    taskItem.SetMetadata("Link", Escape(relativeSpvPath));
                     taskItem.SetMetadata("CopyToOutputDirectory", "PreserveNewest");
 
                     contentFiles.Add(taskItem);
@@ -251,6 +251,8 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 if (File.Exists(depsPath))
                 {
                     ReadOnlySpan<string> deps = File.ReadAllLines(depsPath);
+                    // The last line contains only the prefix, otherwise the file was not entirely written
+                    isOutdated |= deps.Length < 2 || deps[deps.Length - 1] != ShaderCompilerConstants.DepsMissingFilePrefix.ToString();
                     if (deps.Length > 0)
                     {
                         deps = deps.Slice(1); // The first line in the deps file is the hash of the options
@@ -268,7 +270,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
                             {
                                 depsBuilder.Append(';');
                             }
-                            depsBuilder.Append(dep);
+                            depsBuilder.Append(Escape(dep));
                         }
 
                         item.SetMetadata(ShaderCompilerConstants.ShaderCompile_IncludeDependencies, depsBuilder.ToString());
@@ -290,8 +292,8 @@ namespace XenoAtom.ShaderCompiler.Tasks
             {
                 var tarFileName = $"{(string.IsNullOrEmpty(ShaderCompilerGlobalOption_root_namespace) ? "" : $"{ShaderCompilerGlobalOption_root_namespace}.")}{ShaderCompilerGlobalOption_class_name}.{(tarOutput.Value == ShaderOutputKind.Tar ? "tar" : "tar.gz")}";
                 var tarFilePath = Path.Combine(cacheDirectory, tarFileName);
-                var taskItem = new TaskItem(tarFilePath);
-                taskItem.SetMetadata("Link", tarFileName);
+                var taskItem = new TaskItem(Escape(tarFilePath));
+                taskItem.SetMetadata("Link", Escape(tarFileName));
                 taskItem.SetMetadata("CopyToOutputDirectory", "PreserveNewest");
                 contentFiles.Add(taskItem);
 
@@ -407,6 +409,11 @@ namespace XenoAtom.ShaderCompiler.Tasks
         }
 
         private static string? ToStringOpt(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
+        /// <summary>
+        /// Escapes a path for an item or a metadata: MSBuild unescapes them (`%20`), and splits a list at each `;`.
+        /// </summary>
+        private static string Escape(string path) => path.Replace("%", "%25").Replace(";", "%3B").Replace("*", "%2A").Replace("?", "%3F");
 
         /// <summary>
         /// Metadata are not normalized by MSBuild, while a backslash is a valid character of a file name on Unix.
