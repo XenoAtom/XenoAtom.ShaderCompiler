@@ -2,6 +2,7 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using System.Formats.Tar;
 
 namespace XenoAtom.ShaderCompiler.Tests;
@@ -114,7 +115,6 @@ public partial class ShaderCompilerIntegrationTests
     [DataRow("csharp", "ShaderCompileRetrieveDependencies")]
     public void ShaderAddedByTarget(string outputKind, string beforeTarget)
     {
-        // A shader of the project is needed for the targets of the package to run
         var project = ProjectContext.Create($"AddedByTarget_{outputKind}_{beforeTarget}", $"""
             <PropertyGroup>
               <ShaderCompilerOption_output_kind>{outputKind}</ShaderCompilerOption_output_kind>
@@ -126,7 +126,11 @@ public partial class ShaderCompilerIntegrationTests
               </ItemGroup>
             </Target>
             """);
-        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+        if (beforeTarget == "ShaderCompileRetrieveDependencies")
+        {
+            // This target only runs when the project already has a shader
+            project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+        }
         project.WriteAllText($"../AddedShaders/{outputKind}_{beforeTarget}/Test1.vert.hlsl", ShaderHlsl1);
         project.WriteAllText($"../AddedShaders/{outputKind}_{beforeTarget}/Test2.vert.hlsl", ShaderHlsl1);
 
@@ -177,6 +181,38 @@ public partial class ShaderCompilerIntegrationTests
         project.WriteAllText(includeFile, "#define DEFAULT_VALUE 4.0\n");
         Assert.Contains("ShaderCompileTask", project.Build().Tasks);
         project.BuildAndCheck(TaskExecutedWithNoCompile);
+    }
+
+    [TestMethod]
+    public void MarkerFileIsDeletedBeforeCompiling()
+    {
+        // Otherwise a build stopped while it compiles leaves outputs that the next build takes as complete
+        const string markerFile = "ShaderCompiler_output.txt";
+        var project = ProjectContext.Create("MarkerFile");
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1 + "// Changed\n");
+
+        var events = new BlockingCollection<(WatcherChangeTypes Type, string Name)>();
+        using var watcher = new FileSystemWatcher(Path.Combine(project.ProjectFolder, "obj")) { IncludeSubdirectories = true };
+        FileSystemEventHandler handler = (_, e) => events.Add((e.ChangeType, Path.GetFileName(e.Name!)));
+        watcher.Created += handler;
+        watcher.Changed += handler;
+        watcher.Deleted += handler;
+        watcher.EnableRaisingEvents = true;
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+
+        var isDeleted = false;
+        while (events.TryTake(out var item, TimeSpan.FromSeconds(10)))
+        {
+            isDeleted |= item == (WatcherChangeTypes.Deleted, markerFile);
+            if (item.Name == "Test.vert.hlsl.deps")
+            {
+                Assert.IsTrue(isDeleted, "The marker file still exists while the compiler writes its outputs");
+                return;
+            }
+        }
+        Assert.Fail("The compiler did not write its outputs");
     }
 
     [TestMethod]

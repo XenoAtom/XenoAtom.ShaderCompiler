@@ -112,6 +112,16 @@ For example, you can define these properties in your MSBuild project like this:
 
 The outputs of a shader, and the class that contains it in C#, follow its `Link`, or its path relative to the project when it has none. The parent directories (`../`) are ignored: the outputs of `../GlobalShaders/Test.vert` go to `GlobalShaders/`. Two shaders cannot have the same output.
 
+A target can also add `ShaderCompile` items during the build, for example for generated shaders. It must run before `PrepareForBuild`:
+
+```xml
+<Target Name="AddGeneratedShaders" BeforeTargets="PrepareForBuild">
+  <ItemGroup>
+    <ShaderCompile Include="$(IntermediateOutputPath)Generated.vert.hlsl" Link="Generated.vert.hlsl"/>
+  </ItemGroup>
+</Target>
+```
+
 [:top:](#xenoatomshadercompiler-user-guide)
 #### Per-File Properties
 

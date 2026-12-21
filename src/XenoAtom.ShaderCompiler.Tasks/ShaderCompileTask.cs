@@ -43,19 +43,16 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 return false;
             }
 
+            // The marker file only exists after a successful compilation: a build that fails or is stopped must compile again
+            if (File.Exists(ShaderCompilerOutputMarkerFile))
+            {
+                File.Delete(ShaderCompilerOutputMarkerFile!);
+            }
+
             var result = RunCompiler(batchFile);
             if (result)
             {
-                // Create an empty marker file to indicate that the compilation was successful
                 File.WriteAllText(ShaderCompilerOutputMarkerFile!, "");
-            }
-            else
-            {
-                // Delete the marker file if the compilation failed
-                if (File.Exists(ShaderCompilerOutputMarkerFile))
-                {
-                    File.Delete(ShaderCompilerOutputMarkerFile!);
-                }
             }
 
             return result;
