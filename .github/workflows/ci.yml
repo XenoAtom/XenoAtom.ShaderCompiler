@@ -6,10 +6,49 @@ on:
     - 'doc/**'
     - 'img/**'
     - '*.md'
+    - 'ext/**'
+    - '.github/workflows/native.yml'
   pull_request:
 
 jobs:
+  # The job build runs the tests on linux-x64
+  test:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Install .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: src/global.json
+    - name: Test
+      working-directory: src
+      run: dotnet test -c Release
+
+  test-musl:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    name: test-musl (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    # The actions of GitHub written in JavaScript don't run in an Alpine container on arm64: only run the tests in it
+    - name: Test
+      run: docker run --rm -v "$PWD:/repo" -w /repo/src mcr.microsoft.com/dotnet/sdk:11.0-alpine dotnet test -c Release
+
   build:
+    needs: [test, test-musl]
     permissions:
       id-token: write # Required by NuGet trusted publishing (GitHub OIDC)
       contents: write # Required to create the GitHub release, tag, release notes and assets
