@@ -71,4 +71,9 @@ add_notice(SPIRV-Headers https://github.com/KhronosGroup/SPIRV-Headers "${spirv_
 enable_testing()
 add_executable(smoke_test smoke_test.c)
 target_link_libraries(smoke_test PRIVATE shaderc_shared)
+if(WIN32)
+  # Windows searches the folder of the executable first: without this copy, it could load another shaderc found in PATH
+  add_custom_command(TARGET smoke_test POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:shaderc_shared>" "$<TARGET_FILE_DIR:smoke_test>")
+endif()
 add_test(NAME smoke_test COMMAND smoke_test)
