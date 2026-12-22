@@ -112,7 +112,6 @@ namespace XenoAtom.ShaderCompiler.Tasks
 
                     if (!TryLogErrorOrWarning(e.Data))
                     {
-                        Log.LogMessage(MessageImportance.High, e.Data);
                         otherLines.AppendLine().Append(e.Data);
                     }
                 };
@@ -129,6 +128,10 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 if (process.ExitCode != 0 && !Log.HasLoggedErrors)
                 {
                     Log.LogError($"The shader compiler failed with the exit code {process.ExitCode}{otherLines}");
+                }
+                else if (otherLines.Length > 0)
+                {
+                    Log.LogMessage(MessageImportance.High, otherLines.ToString().TrimStart());
                 }
 
                 // MSBuild can turn a warning into an error

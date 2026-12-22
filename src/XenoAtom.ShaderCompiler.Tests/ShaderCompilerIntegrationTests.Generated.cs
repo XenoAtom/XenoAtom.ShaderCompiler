@@ -343,6 +343,27 @@ public partial class ShaderCompilerIntegrationTests
     }
 
     [TestMethod]
+    public void FailureOfTheCompilerIsReportedOnce()
+    {
+        var project = ProjectContext.Create("CompilerFailure", """
+            <Target Name="BreakBatchFile" BeforeTargets="ShaderCompile">
+              <WriteLinesToFile File="$(_ShaderCompilerOutputBatchFile)" Lines="NOT_JSON" Overwrite="true"/>
+            </Target>
+            """);
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+
+        var result = project.Build();
+
+        Assert.IsFalse(result.Success, "The build should have failed");
+        Assert.Contains("error : The shader compiler failed with the exit code", result.Output);
+
+        // The log repeats the error in its summary, but the exception must not be a message as well
+        var lines = File.ReadAllLines(project.LogFile).Where(line => line.Contains("Unhandled exception")).ToList();
+        Assert.IsNotEmpty(lines);
+        Assert.IsTrue(lines.All(line => line.Contains(": error : ")), string.Join(Environment.NewLine, lines));
+    }
+
+    [TestMethod]
     public void MissingStageIsReportedAsBuildError()
     {
         var project = ProjectContext.Create("MissingStage", """<ItemGroup><ShaderCompile Include="Test.hlsl"/></ItemGroup>""");
