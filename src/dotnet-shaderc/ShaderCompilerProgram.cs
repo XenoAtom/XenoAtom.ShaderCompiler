@@ -122,7 +122,7 @@ public class ShaderCompilerProgram
                     OutputSpvPath = app.OutputFile
                 }));
 
-                return ValueTask.FromResult(app.Run(context.Out));
+                return ValueTask.FromResult(app.Run(context.Out, context.Error));
             }
         };
 

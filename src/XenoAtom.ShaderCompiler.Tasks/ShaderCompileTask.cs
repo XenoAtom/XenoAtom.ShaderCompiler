@@ -84,6 +84,9 @@ namespace XenoAtom.ShaderCompiler.Tasks
 
                 processStartInfo.EnvironmentVariables[ShaderCompilerConstants.Utf8OutputEnvironmentVariable] = "1";
 
+                // The lines that are not the error or the warning of a shader (e.g. an exception)
+                var otherLines = new StringBuilder();
+
                 using var process = new Process()
                 {
                     EnableRaisingEvents = true,
@@ -97,7 +100,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
                         return;
                     }
 
-                    ProcessLog(e.Data);
+                    Log.LogMessage(MessageImportance.High, e.Data);
                 };
 
                 process.ErrorDataReceived += (_, e) =>
@@ -107,7 +110,11 @@ namespace XenoAtom.ShaderCompiler.Tasks
                         return;
                     }
 
-                    Log.LogError(e.Data);
+                    if (!TryLogErrorOrWarning(e.Data))
+                    {
+                        Log.LogMessage(MessageImportance.High, e.Data);
+                        otherLines.AppendLine().Append(e.Data);
+                    }
                 };
 
                 process.Start();
@@ -121,7 +128,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
 
                 if (process.ExitCode != 0 && !Log.HasLoggedErrors)
                 {
-                    Log.LogError($"The shader compiler failed with the exit code {process.ExitCode}");
+                    Log.LogError($"The shader compiler failed with the exit code {process.ExitCode}{otherLines}");
                 }
 
                 // MSBuild can turn a warning into an error
@@ -134,7 +141,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
             }
         }
 
-        private void ProcessLog(string message)
+        private bool TryLogErrorOrWarning(string message)
         {
             var match = MatchWarningOrError.Match(message);
             if (match.Success)
@@ -154,10 +161,8 @@ namespace XenoAtom.ShaderCompiler.Tasks
                     Log.LogWarning(null, ShaderCompilerConstants.WarningCode, null, path, lineNumber, columnNumber, lineNumber, columnNumber, errorMessage);
                 }
             }
-            else
-            {
-                Log.LogMessage(MessageImportance.High, message);
-            }
+
+            return match.Success;
         }
 
         private static readonly Regex MatchWarningOrError = new Regex(@"(?<path>.*?)\((?<line>\d+)(,(?<column>\d+))?\): (?<kind>error|warning): (?<message>.*)");

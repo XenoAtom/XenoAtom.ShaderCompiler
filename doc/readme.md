@@ -182,7 +182,7 @@ Since version 2.0.0, the warnings of a shader that compiles are also reported, a
 | `<WarningsNotAsErrors>XSC0001</WarningsNotAsErrors>` | The warnings of shaders stay warnings when `TreatWarningsAsErrors` is set.
 | `<NoWarn>$(NoWarn);XSC0001</NoWarn>` | The warnings of shaders are not shown.
 
-A shader that is up-to-date is not compiled, so its warnings are not shown again.
+A shader that is up-to-date is not compiled, so its warnings are not shown again. As for C#, the option `-warnaserror` of `dotnet build` only fails the build that compiles the shader: use `-p:TreatWarningsAsErrors=true` to fail until the warnings are fixed.
 
 [:top:](#xenoatomshadercompiler-user-guide)
 ### Advanced
@@ -346,6 +346,8 @@ Compile a shader to a specific output file:
 ```sh
 $ dotnet-shaderc Test.vert.hlsl -o my_vert.spv
 ```
+
+The errors and the warnings of the shaders are written to the standard error. The exit code is 0 when all shaders compile, even with warnings.
 
 To run the post preprocessor to the standard output:
 

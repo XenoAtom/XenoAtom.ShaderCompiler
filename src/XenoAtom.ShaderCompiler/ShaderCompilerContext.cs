@@ -67,7 +67,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         }
     }
 
-    public bool Run(ShaderFile shaderFile, TextWriter output, ShaderFileOptions baseOptions)
+    public bool Run(ShaderFile shaderFile, TextWriter output, TextWriter error, ShaderFileOptions baseOptions)
     {
         // We have always the search path of the current directory
         _allIncludeDirectories.Clear();
@@ -114,7 +114,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            WriteLines(output, [$"{inputFilePath}(1): error: {ex.Message}"]);
+            WriteLines(error, [$"{inputFilePath}(1): error: {ex.Message}"]);
             return false;
         }
 
@@ -256,7 +256,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                 var status = shaderc_result_get_compilation_status(result);
                 if (status != shaderc_compilation_status_success)
                 {
-                    WriteLines(output, GetErrorLines(result, status, inputFilePath));
+                    WriteLines(error, GetErrorLines(result, status, inputFilePath));
                     return false;
                 }
 
@@ -275,7 +275,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                 {
                     if (shaderc_result_get_num_warnings(result) > 0)
                     {
-                        WriteLines(output, ParseLines(shaderc_result_get_error_message(result) ?? string.Empty));
+                        WriteLines(error, ParseLines(shaderc_result_get_error_message(result) ?? string.Empty));
                         if (_app.WarningsAsErrors)
                         {
                             return false;
@@ -302,7 +302,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        WriteLines(output, [$"{inputFilePath}(1): error: Cannot write the output. {ex.Message}"]);
+                        WriteLines(error, [$"{inputFilePath}(1): error: Cannot write the output. {ex.Message}"]);
                         return false;
                     }
 
@@ -533,13 +533,13 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         return lines;
     }
 
-    private static void WriteLines(TextWriter output, string[] lines)
+    private static void WriteLines(TextWriter error, string[] lines)
     {
-        lock (output)
+        lock (error)
         {
             foreach (var line in lines)
             {
-                output.WriteLine(line);
+                error.WriteLine(line);
             }
         }
     }

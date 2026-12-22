@@ -82,10 +82,21 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
     /// <summary>
     /// Runs the shader compiler.
     /// </summary>
-    /// <param name="output">The standard output to generate log/errors to.</param>
+    /// <param name="output">The writer that receives the preprocessed text of the shaders, their errors and their warnings.</param>
     /// <returns>Zero for success; otherwise a non 0 value.</returns>
-    public int Run(TextWriter output)
+    public int Run(TextWriter output) => Run(output, output);
+
+    /// <summary>
+    /// Runs the shader compiler.
+    /// </summary>
+    /// <param name="output">The writer that receives the preprocessed text of the shaders.</param>
+    /// <param name="error">The writer that receives the errors and the warnings of the shaders.</param>
+    /// <returns>Zero for success; otherwise a non 0 value.</returns>
+    public int Run(TextWriter output, TextWriter error)
     {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
+
         var inputFiles = InputFiles.ToList();
         _batchIncludeDirectories.Clear();
         _hasOnlyPreprocessedFile = false;
@@ -150,7 +161,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
                         try
                         {
                             // logic
-                            if (!context.Run(shaderFile, output, mergedOptionsBase))
+                            if (!context.Run(shaderFile, output, error, mergedOptionsBase))
                             {
                                 runResult = 1;
                             }
@@ -178,7 +189,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
                         try
                         {
                             // logic
-                            if (!context.Run(shaderFile, output, mergedOptionsBase))
+                            if (!context.Run(shaderFile, output, error, mergedOptionsBase))
                             {
                                 runResult = 1;
                             }
@@ -191,7 +202,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             }
 
             // An archive with a missing shader would look complete, so keep the previous one until all shaders compile
-            if (runResult == 0 && !ProcessTar(output))
+            if (runResult == 0 && !ProcessTar(error))
             {
                 runResult = 1;
             }
@@ -214,7 +225,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
         return runResult;
     }
 
-    private bool ProcessTar(TextWriter output)
+    private bool ProcessTar(TextWriter error)
     {
         // Only supported in batch mode
         if (CacheDirectory is null) return true;
@@ -259,17 +270,17 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                output.WriteLine($"{archiveFile}(1): error: Cannot write the archive. {ex.Message}");
+                error.WriteLine($"{archiveFile}(1): error: Cannot write the archive. {ex.Message}");
                 return false;
             }
         }
 
         // Delete the archive of a previous run that is not generated anymore
-        return (outputKind == ShaderOutputKind.Tar || DeleteArchive(tarFile, output)) &&
-               (outputKind == ShaderOutputKind.TarGz || DeleteArchive(tarGzFile, output));
+        return (outputKind == ShaderOutputKind.Tar || DeleteArchive(tarFile, error)) &&
+               (outputKind == ShaderOutputKind.TarGz || DeleteArchive(tarGzFile, error));
     }
 
-    private bool DeleteArchive(string archiveFile, TextWriter output)
+    private bool DeleteArchive(string archiveFile, TextWriter error)
     {
         try
         {
@@ -281,7 +292,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            output.WriteLine($"{archiveFile}(1): error: Cannot delete the archive. {ex.Message}");
+            error.WriteLine($"{archiveFile}(1): error: Cannot delete the archive. {ex.Message}");
             return false;
         }
     }

@@ -202,8 +202,8 @@ public class AppTests : VerifyBase
         var (result, stdOut, stdErr) = await RunApp([input, "-o", output]);
 
         Assert.AreEqual(0, result);
-        Assert.AreEqual($"{input}(2): warning: '#extension' : extension not supported: GL_NOT_THERE{Environment.NewLine}", stdOut);
-        Assert.AreEqual(string.Empty, stdErr);
+        Assert.AreEqual($"{input}(2): warning: '#extension' : extension not supported: GL_NOT_THERE{Environment.NewLine}", stdErr);
+        Assert.AreEqual(string.Empty, stdOut);
         Assert.IsTrue(File.Exists(output));
     }
 
@@ -213,8 +213,8 @@ public class AppTests : VerifyBase
         var input = Path.Combine(GetOutputFolderForTest(), "Missing.vert.hlsl");
         var (result, stdOut, stdErr) = await RunApp([input]);
         Assert.AreEqual(1, result);
-        Assert.Contains($"{input}(1): error: ", stdOut);
-        Assert.AreEqual(string.Empty, stdErr);
+        Assert.Contains($"{input}(1): error: ", stdErr);
+        Assert.AreEqual(string.Empty, stdOut);
     }
 
     private string GetInputFolderForTest()
