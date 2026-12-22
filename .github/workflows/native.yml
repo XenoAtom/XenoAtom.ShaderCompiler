@@ -4,6 +4,8 @@ name: native
 # of src/XenoAtom.ShaderCompiler.Native, where its files are committed (see ext/readme.md).
 on:
   push:
+    # Not the tags: GitHub ignores the paths for them
+    branches: ['**']
     paths:
     - 'ext/**'
     - '!ext/*.md'
