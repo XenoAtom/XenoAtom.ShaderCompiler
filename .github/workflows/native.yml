@@ -1,0 +1,77 @@
+name: native
+
+# Builds the native library shaderc for all platforms. The artifact "shaderc-native" has the layout
+# of src/XenoAtom.ShaderCompiler.Native, where its files are committed (see ext/readme.md).
+on:
+  push:
+    paths:
+    - 'ext/**'
+    - '!ext/*.md'
+    - '.github/workflows/native.yml'
+  pull_request:
+    paths:
+    - 'ext/**'
+    - '!ext/*.md'
+    - '.github/workflows/native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { rid: win-x64, os: windows-2022 }
+        - { rid: win-x86, os: windows-2022 }
+        - { rid: win-arm64, os: windows-11-arm }
+        - { rid: linux-x64, os: ubuntu-24.04 }
+        - { rid: linux-arm64, os: ubuntu-24.04-arm }
+        - { rid: linux-arm, os: ubuntu-24.04 }
+        - { rid: linux-musl-x64, os: ubuntu-24.04 }
+        - { rid: linux-musl-arm64, os: ubuntu-24.04-arm }
+        - { rid: osx-x64, os: macos-15-intel }
+        - { rid: osx-arm64, os: macos-15 }
+    name: ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Build and test (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: ./ext/build.ps1 ${{ matrix.rid }}
+    - name: Build and test (Linux, macOS)
+      if: runner.os != 'Windows'
+      run: sh ./ext/build.sh ${{ matrix.rid }}
+    - name: Upload
+      uses: actions/upload-artifact@v7
+      with:
+        name: shaderc-${{ matrix.rid }}
+        path: ext/build/package
+        if-no-files-found: error
+
+  package:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Download
+      uses: actions/download-artifact@v8
+      with:
+        pattern: shaderc-*
+        path: platforms
+    - name: Gather and check that all platforms are present
+      run: |
+        mkdir package
+        for platform in platforms/*; do cp -r "$platform/." package/; done
+        cd package
+        find runtimes -type f | sort | xargs sha256sum | tee SHA256SUMS
+        test "$(wc -l < SHA256SUMS)" -eq 10
+    - name: Upload
+      uses: actions/upload-artifact@v7
+      with:
+        name: shaderc-native
+        path: package
+        if-no-files-found: error
