@@ -55,4 +55,9 @@ public class ShaderGlobalOptions : ShaderFileOptions
     /// Gets or sets whether to perform an incremental compilation (used only in batch file mode).
     /// </summary>
     public bool Incremental { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a shader that compiles with warnings fails, without any output. The warnings are still reported as warnings.
+    /// </summary>
+    public bool WarningsAsErrors { get; set; }
 }

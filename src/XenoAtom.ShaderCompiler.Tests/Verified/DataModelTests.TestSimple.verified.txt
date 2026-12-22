@@ -32,5 +32,6 @@
     }
   ],
   "generate-deps-file": true,
-  "incremental": false
+  "incremental": false,
+  "warnings-as-errors": false
 }

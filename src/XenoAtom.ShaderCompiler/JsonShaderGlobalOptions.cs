@@ -72,6 +72,12 @@ namespace XenoAtom.ShaderCompiler
         public bool Incremental { get; set; }
 
         /// <summary>
+        /// Gets or sets whether a shader that compiles with warnings fails.
+        /// </summary>
+        [JsonPropertyName("warnings-as-errors")]
+        public bool WarningsAsErrors { get; set; }
+
+        /// <summary>
         /// Gets or sets the version of the compiler that this file was generated for. It is not used by the compiler:
         /// it makes the content of the file change, and the shaders compile again, when the build integration is updated.
         /// </summary>
@@ -100,6 +106,7 @@ namespace XenoAtom.ShaderCompiler
             globalOptions.InputFiles.AddRange(InputFiles.ConvertAll(file => (ShaderFile)file.ToRuntime()));
             globalOptions.GenerateDepsFile = GenerateDepsFile;
             globalOptions.Incremental = Incremental;
+            globalOptions.WarningsAsErrors = WarningsAsErrors;
             return globalOptions;
         }
 #endif

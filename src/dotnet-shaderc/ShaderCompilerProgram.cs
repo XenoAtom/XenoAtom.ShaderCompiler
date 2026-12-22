@@ -2,6 +2,7 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 
+using System.Text;
 using XenoAtom.CommandLine;
 using static XenoAtom.Interop.libshaderc;
 
@@ -17,6 +18,11 @@ public class ShaderCompilerProgram
     /// </summary>
     public static async Task<int> Main(string[] args)
     {
+        if (Environment.GetEnvironmentVariable(ShaderCompilerConstants.Utf8OutputEnvironmentVariable) == "1")
+        {
+            Console.OutputEncoding = new UTF8Encoding(false);
+        }
+
         var app = CreateCommandApp();
         return await app.RunAsync(args);
     }

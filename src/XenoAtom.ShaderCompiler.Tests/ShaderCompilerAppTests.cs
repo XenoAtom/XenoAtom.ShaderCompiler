@@ -41,6 +41,12 @@ public class ShaderCompilerAppTests
         }
         """;
 
+    private const string ShaderWithWarning = """
+        #version 450
+        #extension GL_NOT_THERE : warn
+        void main() { gl_Position = vec4(1.0); }
+        """;
+
     private string _folder = string.Empty;
 
     public TestContext TestContext { get; set; } = null!;
@@ -106,6 +112,68 @@ public class ShaderCompilerAppTests
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.StartsWith($"{Path.Combine(_folder, "Test.hlsl")}(1,1): error: Stage not specified", result.Output);
+    }
+
+    [TestMethod]
+    public void WarningsAreReportedOnlyWhenCompiling()
+    {
+        Write("Test.vert", ShaderWithWarning);
+        Write("Test2.vert", "#version 450\n#include \"extension.h\"\nvoid main() { gl_Position = vec4(1.0); }\n");
+        Write("extension.h", "\n\n#extension GL_NOT_THERE : warn\n");
+        var options = CreateBatch("Test.vert", "Test2.vert");
+
+        var result = Run(options);
+
+        AssertSuccess(result);
+        var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        CollectionAssert.AreEquivalent(new[]
+        {
+            $"{Path.Combine(_folder, "Test.vert")}(2): warning: '#extension' : extension not supported: GL_NOT_THERE",
+            $"{Path.Combine(_folder, "extension.h")}(3): warning: '#extension' : extension not supported: GL_NOT_THERE",
+        }, lines);
+        Assert.IsNotEmpty(ReadSpv("Test.vert"));
+
+        result = Run(options);
+        AssertSuccess(result);
+        Assert.AreEqual(string.Empty, result.Output);
+    }
+
+    [TestMethod]
+    public void WarningsAsErrorsFailsUntilFixed()
+    {
+        Write("Test.vert", ShaderWithWarning);
+        var options = CreateBatch("Test.vert");
+        AssertSuccess(Run(options));
+
+        // The shader is up-to-date, but its warnings are now errors
+        options.WarningsAsErrors = true;
+        for (var i = 0; i < 2; i++)
+        {
+            var result = Run(options);
+            Assert.AreEqual(1, result.ExitCode);
+            Assert.Contains("Test.vert(2): warning: ", result.Output);
+            Assert.IsEmpty(result.WrittenFiles);
+        }
+
+        Write("Test.vert", "#version 450\nvoid main() { gl_Position = vec4(1.0); }\n");
+        AssertSuccess(Run(options));
+    }
+
+    [TestMethod]
+    public void InternalErrorIsReportedWithFile()
+    {
+        Write("Test.vert", ShaderWithWarning);
+        var options = CreateBatch("Test.vert");
+        options.TargetEnv = "vulkan1.0";
+        options.TargetSpv = "spv1.6";
+
+        var result = Run(options);
+
+        Assert.AreEqual(1, result.ExitCode);
+        var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.HasCount(2, lines, result.Output);
+        Assert.StartsWith($"{Path.Combine(_folder, "Test.vert")}(2): warning: ", lines[0]);
+        Assert.StartsWith($"{Path.Combine(_folder, "Test.vert")}(1): error: shaderc: internal error: ", lines[1]);
     }
 
     [TestMethod]

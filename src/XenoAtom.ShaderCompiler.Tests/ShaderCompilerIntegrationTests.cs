@@ -405,7 +405,7 @@ public partial class ShaderCompilerIntegrationTests
 
         public ProjectBuildResult Build(params string[] arguments)
         {
-            var logFile = Path.Combine(_projectFolder, "obj", "test_build.log");
+            var logFile = LogFile;
             Directory.CreateDirectory(Path.GetDirectoryName(logFile)!);
 
             var startInfo = new ProcessStartInfo("dotnet")
@@ -471,6 +471,11 @@ public partial class ShaderCompilerIntegrationTests
         private static partial Regex MatchTaskDone();
 
         public string ProjectFolder => _projectFolder;
+
+        /// <summary>
+        /// The detailed log of the last build.
+        /// </summary>
+        public string LogFile => Path.Combine(_projectFolder, "obj", "test_build.log");
 
         public JsonHlslToolsConfig LoadHlslToolsConfig()
         {

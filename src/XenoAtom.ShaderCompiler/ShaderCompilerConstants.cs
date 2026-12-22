@@ -15,6 +15,16 @@ namespace XenoAtom.ShaderCompiler
         /// </summary>
         public const char DepsMissingFilePrefix = '!';
 
+        /// <summary>
+        /// The code of the MSBuild warnings reported for the warnings of shaderc, which don't have any code.
+        /// </summary>
+        public const string WarningCode = "XSC0001";
+
+        /// <summary>
+        /// The environment variable set by the MSBuild task to receive the output of the compiler in UTF-8 instead of the code page of the console.
+        /// </summary>
+        public const string Utf8OutputEnvironmentVariable = "XENOATOM_SHADERCOMPILER_UTF8_OUTPUT";
+
         // Internal option
         public const string ShaderCompilerGlobalOption_test_empty_source_generator = nameof(ShaderCompilerGlobalOption_test_empty_source_generator);
 

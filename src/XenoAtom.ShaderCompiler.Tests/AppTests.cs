@@ -192,6 +192,22 @@ public class AppTests : VerifyBase
     }
 
     [TestMethod]
+    public async Task TestWarning()
+    {
+        var folder = GetOutputFolderForTest();
+        var input = Path.Combine(folder, "Test.vert");
+        var output = Path.Combine(folder, "Test.spv");
+        await File.WriteAllTextAsync(input, "#version 450\n#extension GL_NOT_THERE : warn\nvoid main() { gl_Position = vec4(1.0); }\n", TestContext.CancellationToken);
+
+        var (result, stdOut, stdErr) = await RunApp([input, "-o", output]);
+
+        Assert.AreEqual(0, result);
+        Assert.AreEqual($"{input}(2): warning: '#extension' : extension not supported: GL_NOT_THERE{Environment.NewLine}", stdOut);
+        Assert.AreEqual(string.Empty, stdErr);
+        Assert.IsTrue(File.Exists(output));
+    }
+
+    [TestMethod]
     public async Task TestMissingInputFile()
     {
         var input = Path.Combine(GetOutputFolderForTest(), "Missing.vert.hlsl");

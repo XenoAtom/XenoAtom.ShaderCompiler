@@ -5,6 +5,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
@@ -74,10 +75,14 @@ namespace XenoAtom.ShaderCompiler.Tasks
                     RedirectStandardInput = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8,
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     WorkingDirectory = Environment.CurrentDirectory // Path of the current project
                 };
+
+                processStartInfo.EnvironmentVariables[ShaderCompilerConstants.Utf8OutputEnvironmentVariable] = "1";
 
                 using var process = new Process()
                 {
@@ -119,7 +124,8 @@ namespace XenoAtom.ShaderCompiler.Tasks
                     Log.LogError($"The shader compiler failed with the exit code {process.ExitCode}");
                 }
 
-                return process.ExitCode == 0;
+                // MSBuild can turn a warning into an error
+                return process.ExitCode == 0 && !Log.HasLoggedErrors;
             }
             catch (System.Exception ex)
             {
@@ -145,7 +151,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 }
                 else
                 {
-                    Log.LogWarning(null, null, null, path, lineNumber, columnNumber, lineNumber, columnNumber, errorMessage);
+                    Log.LogWarning(null, ShaderCompilerConstants.WarningCode, null, path, lineNumber, columnNumber, lineNumber, columnNumber, errorMessage);
                 }
             }
             else

@@ -276,6 +276,15 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                 }
                 else
                 {
+                    if (shaderc_result_get_num_warnings(result) > 0)
+                    {
+                        WriteLines(output, ParseLines(shaderc_result_get_error_message(result) ?? string.Empty));
+                        if (_app.WarningsAsErrors)
+                        {
+                            return false;
+                        }
+                    }
+
                     string outputFile;
                     if (outputSpvPath != null)
                     {
@@ -450,6 +459,8 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         _xxHash128.Reset();
         _xxHash128.Append(MemoryMarshal.AsBytes(new ReadOnlySpan<Guid>(in hashOfOptions)));
         AppendToHash(CompilerVersion);
+        // The outputs of a shader with warnings are not valid anymore when its warnings become errors
+        AppendToHash(_app.WarningsAsErrors ? "warnings-as-errors" : null);
         // Another file, even an older one, can take the place of the input for the same output
         AppendToHash(Path.Combine(_app.CurrentDirectory, shaderFile.InputFilePath));
         // The deps file is the same with and without an explicit output file
@@ -510,9 +521,19 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         }
 
         var errorMessage = shaderc_result_get_error_message(result);
-        return string.IsNullOrEmpty(errorMessage)
-            ? [$"{Path.GetFullPath(inputFilePath)}(1): error: {status}"]
-            : ParseLines(errorMessage, status == shaderc_compilation_status.shaderc_compilation_status_compilation_error);
+        if (string.IsNullOrWhiteSpace(errorMessage))
+        {
+            return [$"{Path.GetFullPath(inputFilePath)}(1): error: {status}"];
+        }
+
+        var lines = ParseLines(errorMessage);
+        if (!Array.Exists(lines, line => line.Contains("): error: ", StringComparison.Ordinal)))
+        {
+            // Some errors (e.g. `shaderc: internal error: ...`), which can follow warnings, don't tell the file
+            var index = Math.Max(0, Array.FindIndex(lines, line => !line.Contains("): warning: ", StringComparison.Ordinal)));
+            lines[index] = $"{Path.GetFullPath(inputFilePath)}(1): error: {lines[index]}";
+        }
+        return lines;
     }
 
     private static void WriteLines(TextWriter output, string[] lines)
@@ -529,36 +550,21 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
     [GeneratedRegex(@"(?<path>.*?)(:(?<line>\d+))?: (?<kind>error|warning): (?<message>.*)")]
     private static partial Regex RegexMatchLine();
 
-    private static string[] ParseLines(string text, bool replaceErrorToVisualStudioFormat)
+    /// <summary>
+    /// Converts the messages of shaderc to the format `path(line): error: message` known by MSBuild and the IDEs.
+    /// </summary>
+    private static string[] ParseLines(string text)
     {
-        var lines = text.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
+        var lines = text.Split(["\r\n", "\r", "\n"], StringSplitOptions.RemoveEmptyEntries);
 
-        if (replaceErrorToVisualStudioFormat)
+        var regex = RegexMatchLine();
+        for (var i = 0; i < lines.Length; i++)
         {
-            var regex = RegexMatchLine();
-            for (var i = 0; i < lines.Length; i++)
+            var match = regex.Match(lines[i]);
+            if (match.Success)
             {
-                var line = lines[i];
-
-                var match = regex.Match(line);
-                if (match.Success)
-                {
-                    var path = match.Groups["path"].Value;
-                    var lineText = match.Groups["line"];
-                    int lineNo = 1;
-                    if (!string.IsNullOrEmpty(lineText.Value))
-                    {
-                        lineNo = int.Parse(lineText.Value);
-                    }
-                    if (string.IsNullOrEmpty(path))
-                    {
-                        path = "1";
-                    }
-                    var kind = match.Groups["kind"].Value;
-                    var message = match.Groups["message"].Value;
-
-                    lines[i] = $"{path}({lineNo}): {kind}: {message}";
-                }
+                var line = match.Groups["line"];
+                lines[i] = $"{match.Groups["path"].Value}({(line.Success ? line.Value : "1")}): {match.Groups["kind"].Value}: {match.Groups["message"].Value}";
             }
         }
 

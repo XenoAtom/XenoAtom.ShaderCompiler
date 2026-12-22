@@ -170,6 +170,21 @@ For example:
 ```
 
 [:top:](#xenoatomshadercompiler-user-guide)
+#### Errors and Warnings
+
+The errors of a shader are reported as MSBuild errors, with the file and the line.
+
+Since version 2.0.0, the warnings of a shader that compiles are also reported, as MSBuild warnings with the code `XSC0001`. They follow the same properties as the warnings of C#:
+
+| Property | Effect
+|----------|-------------------------------------------------------
+| `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, or `<WarningsAsErrors>XSC0001</WarningsAsErrors>` | A shader with warnings fails the build. A project that already uses `TreatWarningsAsErrors` can fail after an update from version 1.x.
+| `<WarningsNotAsErrors>XSC0001</WarningsNotAsErrors>` | The warnings of shaders stay warnings when `TreatWarningsAsErrors` is set.
+| `<NoWarn>$(NoWarn);XSC0001</NoWarn>` | The warnings of shaders are not shown.
+
+A shader that is up-to-date is not compiled, so its warnings are not shown again.
+
+[:top:](#xenoatomshadercompiler-user-guide)
 ### Advanced
 
 #### Property `ShaderCompilerOption_output_kind`

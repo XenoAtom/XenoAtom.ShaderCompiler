@@ -109,6 +109,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             _batchIncludeDirectories.AddRange(batchOptions.IncludeDirectories);
             GenerateDepsFile = batchOptions.GenerateDepsFile;
             Incremental = batchOptions.Incremental;
+            WarningsAsErrors = batchOptions.WarningsAsErrors;
             RootNamespace = batchOptions.RootNamespace;
             ClassName = batchOptions.ClassName;
             ClassName = ClassName ?? "CompiledShaders";

@@ -58,6 +58,11 @@
     </Otherwise>
   </Choose>
 
+  <!-- MSBuild applies WarningsAsErrors, WarningsNotAsErrors and NoWarn to the warnings of its tasks, but not TreatWarningsAsErrors -->
+  <PropertyGroup Condition="'$(TreatWarningsAsErrors)' == 'true' and !$(WarningsNotAsErrors.ToUpperInvariant().Contains('XSC0001'))">
+    <MSBuildWarningsAsErrors>$(MSBuildWarningsAsErrors);XSC0001</MSBuildWarningsAsErrors>
+  </PropertyGroup>
+
   <!-- ****************************************************************************  -->
   <!-- Predefined items for Roslyn Source Generator / AdditionalFiles -->
   <!-- ****************************************************************************  -->

@@ -12,6 +12,12 @@ namespace XenoAtom.ShaderCompiler.Tests;
 /// </summary>
 public partial class ShaderCompilerIntegrationTests
 {
+    private const string ShaderWithWarning = """
+                                             #version 450
+                                             #extension GL_NOT_THERE : warn
+                                             void main() { gl_Position = vec4(1.0); }
+                                             """;
+
     private const string ShaderWithoutStage = """
                                               float4 main(float2 pos : POSITION) : SV_POSITION
                                               {
@@ -284,6 +290,56 @@ public partial class ShaderCompilerIntegrationTests
         project.WriteAllText("Test.hlsl", ShaderWithoutStage);
 
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+    }
+
+    [TestMethod]
+    public void WarningsAreReportedAsBuildWarnings()
+    {
+        // The path is not in the code page of the console
+        const string shaderFile = "シェーダー/Test.vert";
+        var project = ProjectContext.Create("Warnings");
+        project.WriteAllText(shaderFile, ShaderWithWarning);
+
+        var result = project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+        Assert.HasCount(1, result.Diagnostics, result.Output);
+        Assert.Contains("Test.vert(2,1): warning: '#extension' : extension not supported: GL_NOT_THERE", result.Diagnostics[0]);
+        Assert.Contains("warning XSC0001: ", result.Output);
+        Assert.Contains($"{Path.Combine(project.ProjectFolder, shaderFile.Replace('/', Path.DirectorySeparatorChar))}(2,1", File.ReadAllText(project.LogFile));
+
+        // An up-to-date shader doesn't show its warnings, also when another one is compiled
+        result = project.BuildAndCheck(TaskExecutedWithNoCompile);
+        Assert.IsEmpty(result.Diagnostics, result.Output);
+        project.WriteAllText("Test2.vert.hlsl", ShaderHlsl1);
+        result = project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+        Assert.IsEmpty(result.Diagnostics, result.Output);
+    }
+
+    [TestMethod]
+    public void WarningsFollowPropertiesOfWarnings()
+    {
+        var project = ProjectContext.Create("WarningsAsErrors");
+        project.WriteAllText("Test.vert", ShaderWithWarning);
+
+        // Building again is not enough to get rid of the error
+        for (var i = 0; i < 2; i++)
+        {
+            var result = project.Build("-p:TreatWarningsAsErrors=true");
+            Assert.IsFalse(result.Success, "The build should have failed");
+            Assert.HasCount(1, result.Diagnostics, result.Output);
+            Assert.Contains("Test.vert(2,1): error: '#extension'", result.Diagnostics[0]);
+            Assert.Contains("error XSC0001: ", result.Output);
+        }
+
+        var notAsErrors = project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile, "-p:TreatWarningsAsErrors=true", "-p:WarningsNotAsErrors=XSC0001");
+        Assert.HasCount(1, notAsErrors.Diagnostics, notAsErrors.Output);
+        Assert.Contains("warning XSC0001: ", notAsErrors.Output);
+
+        // The shader is up-to-date, but its warnings are now errors
+        Assert.IsFalse(project.Build("-p:WarningsAsErrors=XSC0001").Success);
+
+        project.WriteAllText("Test.vert", ShaderWithWarning + "\n");
+        var noWarn = project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile, "-p:TreatWarningsAsErrors=true", "-p:NoWarn=XSC0001");
+        Assert.IsEmpty(noWarn.Diagnostics, noWarn.Output);
     }
 
     [TestMethod]

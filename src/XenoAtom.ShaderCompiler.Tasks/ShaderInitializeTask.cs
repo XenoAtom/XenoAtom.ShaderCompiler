@@ -111,6 +111,8 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 CacheCSharpDirectory = CacheCSharpDirectory,
                 GenerateDepsFile = true,
                 Incremental = true,
+                // The compiler must know it: otherwise the shader would be up-to-date, without any warning, in the build that follows the one that fails
+                WarningsAsErrors = BuildEngine is IBuildEngine8 buildEngine && buildEngine.ShouldTreatWarningAsError(ShaderCompilerConstants.WarningCode),
                 CompilerVersion = typeof(ShaderInitializeTask).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
 
                 RootNamespace = ToStringOpt(ShaderCompilerGlobalOption_root_namespace),
