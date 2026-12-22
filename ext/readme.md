@@ -33,4 +33,4 @@ The result is in `build/package`.
    ```sh
    gh run download <run id> --name shaderc-native --dir src/XenoAtom.ShaderCompiler.Native
    ```
-4. Run the tests: the workflow `ci` runs them on all platforms.
+4. Run the tests: the workflow `ci` runs them on all platforms except `win-x86` and `linux-arm`, which only have the smoke test.

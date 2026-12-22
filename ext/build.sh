@@ -5,6 +5,9 @@ cd "$(dirname "$0")"
 rid=$1
 options=""
 
+platform=linux/amd64
+case "$rid" in *-arm64) platform=linux/arm64 ;; esac
+
 # The images define the oldest version of the C library that can load the result
 case "$rid" in
   linux-x64)        image=quay.io/pypa/manylinux_2_28_x86_64@sha256:70ef1f19865cfe172f19bc340a8937d119f29a00822803ae3f1880a6e5ae4de7 ;;
@@ -17,7 +20,7 @@ case "$rid" in
 esac
 
 if [ -n "$image" ] && [ -z "$SHADERC_IN_CONTAINER" ]; then
-  exec docker run --rm -e SHADERC_IN_CONTAINER=1 -v "$PWD:/ext" "$image" sh /ext/build.sh "$rid"
+  exec docker run --rm --platform "$platform" -e SHADERC_IN_CONTAINER=1 -v "$PWD:/ext" "$image" sh /ext/build.sh "$rid"
 fi
 
 case "$rid" in

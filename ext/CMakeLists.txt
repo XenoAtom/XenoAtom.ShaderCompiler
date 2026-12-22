@@ -31,7 +31,7 @@ foreach(option SHADERC_SKIP_TESTS SHADERC_SKIP_EXAMPLES SHADERC_SKIP_EXECUTABLES
 endforeach()
 set(SHADERC_ENABLE_WERROR_COMPILE OFF CACHE BOOL "" FORCE)
 
-# The library only depends on the libraries of the system: the runtimes of C++ are linked statically
+# The library only depends on the libraries of the system: the runtime of C++ is linked statically, except on macOS where it is part of the system
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
 if(NOT MSVC)
   add_compile_options(-ffunction-sections -fdata-sections)
@@ -77,3 +77,4 @@ if(WIN32)
     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:shaderc_shared>" "$<TARGET_FILE_DIR:smoke_test>")
 endif()
 add_test(NAME smoke_test COMMAND smoke_test)
+set_tests_properties(smoke_test PROPERTIES TIMEOUT 60)
