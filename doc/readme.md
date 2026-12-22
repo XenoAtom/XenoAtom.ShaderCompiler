@@ -220,7 +220,7 @@ The supported values are:
 |`vulkan1.1`  | Create SPIR-V under Vulkan 1.1 semantics.
 |`vulkan1.2`  | Create SPIR-V under Vulkan 1.2 semantics.
 |`vulkan1.3`  | Create SPIR-V under Vulkan 1.3 semantics.
-|`vulkan1.4`  | Create SPIR-V under Vulkan 1.4 semantics. The generated code is currently the same as for Vulkan 1.3.
+|`vulkan1.4`  | Create SPIR-V under Vulkan 1.4 semantics.
 |`opengl`     | Create SPIR-V under OpenGL 4.5 semantics.
 |`opengl4.5`  | Create SPIR-V under OpenGL 4.5 semantics.
 

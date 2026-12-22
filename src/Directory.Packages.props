@@ -6,7 +6,6 @@
   <ItemGroup>
     <!-- Library & Tool -->
     <PackageVersion Include="MinVer" Version="8.0.0" />
-    <PackageVersion Include="Silk.NET.Shaderc.Native" Version="2.23.0" />
     <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
     <PackageVersion Include="XenoAtom.CommandLine" Version="2.1.0" />
     <PackageVersion Include="XenoAtom.Interop.libshaderc" Version="1.2.1" />

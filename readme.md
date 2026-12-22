@@ -13,6 +13,7 @@ This project provides:
 - Supports most features of [shaderc](https://github.com/google/shaderc).
   - Support for include directories.
   - Targets Vulkan 1.0 to 1.4 and OpenGL 4.5, with SPIR-V 1.0 to 1.6.
+- Runs on Windows (x64, x86, arm64), macOS (x64, arm64) and Linux with glibc (x64, arm64, arm) or musl (x64, arm64), with its own build of shaderc v2026.5 in the package `XenoAtom.ShaderCompiler.Native`. [![NuGet](https://img.shields.io/nuget/v/XenoAtom.ShaderCompiler.Native.svg)](https://www.nuget.org/packages/XenoAtom.ShaderCompiler.Native/)
 - **Multithreaded shader compiler**.
 - `dotnet-shaderc` is a .NET Tool equivalent of [`glslc`](https://github.com/google/shaderc/tree/main/glslc) that can be installed on any machine that has the .NET 11 SDK.
 - The package `XenoAtom.ShaderCompiler.Build` allows to integrate in your C# or any MSBuild projects the compilation of HLSL/GLSL shaders.

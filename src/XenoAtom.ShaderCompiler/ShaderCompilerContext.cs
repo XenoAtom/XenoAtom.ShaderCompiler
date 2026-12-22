@@ -36,6 +36,8 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
     private readonly MemoryStream _hashStream = new();
     private readonly XxHash128 _xxHash128 = new();
 
+    static ShaderCompilerContext() => ShaderCompilerNativeLibrary.Register();
+
     public ShaderCompilerContext(ShaderCompilerApp app)
     {
         _app = app;
@@ -147,16 +149,11 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                 shaderc_target_env targetEnv = shaderc_target_env.shaderc_target_env_default;
                 switch (mergedOptions.TargetEnv.Value)
                 {
-                    case shaderc_env_version.shaderc_env_version_vulkan_1_4:
-                        // The shaderc of Silk.NET.Shaderc.Native 2.23 is older than Vulkan 1.4 and rejects this version. Vulkan 1.4 uses the same
-                        // version of SPIR-V as Vulkan 1.3 (1.6) and accepts its modules. To pass through once the native library knows Vulkan 1.4.
-                        version = (uint)shaderc_env_version.shaderc_env_version_vulkan_1_3;
-                        targetEnv = shaderc_target_env.shaderc_target_env_vulkan;
-                        break;
                     case shaderc_env_version.shaderc_env_version_vulkan_1_0:
                     case shaderc_env_version.shaderc_env_version_vulkan_1_1:
                     case shaderc_env_version.shaderc_env_version_vulkan_1_2:
                     case shaderc_env_version.shaderc_env_version_vulkan_1_3:
+                    case shaderc_env_version.shaderc_env_version_vulkan_1_4:
                         version = (uint)mergedOptions.TargetEnv.Value;
                         targetEnv = shaderc_target_env.shaderc_target_env_vulkan;
                         break;

@@ -9,6 +9,7 @@ Paths/commands below are relative to this directory.
 - Library: `src/XenoAtom.ShaderCompiler/`
 - .NET tool: `src/dotnet-shaderc/`
 - MSBuild integration: `src/XenoAtom.ShaderCompiler.Build/` (package), `src/XenoAtom.ShaderCompiler.Tasks/` (tasks), `src/XenoAtom.ShaderCompiler.SourceGen/` (Roslyn source generator)
+- Native library shaderc: built from pinned sources by `ext/` and `.github/workflows/native.yml` (see `ext/readme.md`), committed in `src/XenoAtom.ShaderCompiler.Native/` (package)
 - Tests: `src/XenoAtom.ShaderCompiler.Tests/` (MSTest); benchmarks: `src/XenoAtom.ShaderCompiler.Bench/`
 - Docs to keep in sync with behavior: `readme.md` and the docs under `doc/` (e.g., `doc/**/*.md`)
 

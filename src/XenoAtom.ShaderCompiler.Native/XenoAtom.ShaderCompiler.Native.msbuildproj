@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.Build.NoTargets/3.7.134">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <!-- The package only has native libraries and works with any target framework -->
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>XenoAtom.ShaderCompiler.Native</PackageId>
+    <Description>This package provides the native library shaderc for Windows, Linux (glibc and musl) and macOS, used by XenoAtom.ShaderCompiler.</Description>
+    <Copyright>Alexandre Mutel</Copyright>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <Authors>Alexandre Mutel</Authors>
+    <PackageTags>shaderc;glsl;hlsl;spirv;vulkan;opengl;native</PackageTags>
+    <PackageReadmeFile>readme.md</PackageReadmeFile>
+    <PackageIcon>XenoAtom.ShaderCompiler.png</PackageIcon>
+    <PackageProjectUrl>https://github.com/XenoAtom/XenoAtom.ShaderCompiler</PackageProjectUrl>
+    <!-- The licenses of the projects in the library, see THIRD-PARTY-NOTICES.txt -->
+    <PackageLicenseFile>THIRD-PARTY-NOTICES.txt</PackageLicenseFile>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../../img/XenoAtom.ShaderCompiler.png" Pack="true" PackagePath="/" />
+    <None Include="readme.md" Pack="true" PackagePath="/" />
+    <None Include="SHA256SUMS" Pack="true" PackagePath="/" />
+    <!-- Built by the workflow native.yml, see ext/readme.md. They are copied to the output of the projects that reference this one, and so to the packages dotnet-shaderc and XenoAtom.ShaderCompiler.Build. -->
+    <None Include="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="runtimes/**" Pack="true" PackagePath="%(Identity)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MinVer">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+</Project>

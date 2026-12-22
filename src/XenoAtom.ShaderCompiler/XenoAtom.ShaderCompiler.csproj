@@ -41,8 +41,11 @@
 
   <ItemGroup>
     <PackageReference Include="System.IO.Hashing" />
-    <PackageReference Include="Silk.NET.Shaderc.Native" />
     <PackageReference Include="XenoAtom.Interop.libshaderc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\XenoAtom.ShaderCompiler.Native\XenoAtom.ShaderCompiler.Native.msbuildproj" />
   </ItemGroup>
 
 </Project>

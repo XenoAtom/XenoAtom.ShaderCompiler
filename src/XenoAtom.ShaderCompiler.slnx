@@ -3,6 +3,7 @@
     <File Path="../.editorconfig" />
     <File Path="../.gitattributes" />
     <File Path="../.github/workflows/ci.yml" />
+    <File Path="../.github/workflows/native.yml" />
     <File Path="../.gitignore" />
     <File Path="../AGENTS.md" />
     <File Path="../license.txt" />
@@ -18,6 +19,7 @@
   <Project Path="dotnet-shaderc/dotnet-shaderc.csproj" />
   <Project Path="XenoAtom.ShaderCompiler.Bench/XenoAtom.ShaderCompiler.Bench.csproj" />
   <Project Path="XenoAtom.ShaderCompiler.Build/XenoAtom.ShaderCompiler.Build.msbuildproj" Type="13b669be-bb05-4ddf-9536-439f39a36129" />
+  <Project Path="XenoAtom.ShaderCompiler.Native/XenoAtom.ShaderCompiler.Native.msbuildproj" Type="13b669be-bb05-4ddf-9536-439f39a36129" />
   <Project Path="XenoAtom.ShaderCompiler.SourceGen/XenoAtom.ShaderCompiler.SourceGen.csproj" />
   <Project Path="XenoAtom.ShaderCompiler.Tasks/XenoAtom.ShaderCompiler.Tasks.csproj" />
   <Project Path="XenoAtom.ShaderCompiler.Tests/XenoAtom.ShaderCompiler.Tests.csproj" />
