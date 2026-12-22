@@ -20,6 +20,12 @@
 
     <Compile Include="..\XenoAtom.ShaderCompiler.Tasks\JsonHlslToolsConfig.cs" Link="JsonHlslToolsConfig.cs" />
     
+    <Content Include="..\XenoAtom.ShaderCompiler.Native\SHA256SUMS">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>SHA256SUMS</Link>
+      <Visible>false</Visible>
+    </Content>
+
     <Content Include="..\XenoAtom.ShaderCompiler.Build\XenoAtom.ShaderCompiler.Build.targets">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>XenoAtom.ShaderCompiler.Build.targets</Link>
