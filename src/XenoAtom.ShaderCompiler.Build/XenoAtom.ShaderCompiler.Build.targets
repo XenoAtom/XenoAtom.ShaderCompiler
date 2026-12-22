@@ -59,7 +59,7 @@
   </Choose>
 
   <!-- MSBuild applies WarningsAsErrors, WarningsNotAsErrors and NoWarn to the warnings of its tasks, but not TreatWarningsAsErrors -->
-  <PropertyGroup Condition="'$(TreatWarningsAsErrors)' == 'true' and !$(WarningsNotAsErrors.ToUpperInvariant().Contains('XSC0001'))">
+  <PropertyGroup Condition="'$(TreatWarningsAsErrors)' == 'true' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WarningsNotAsErrors)', '(?i)\bXSC0001\b'))">
     <MSBuildWarningsAsErrors>$(MSBuildWarningsAsErrors);XSC0001</MSBuildWarningsAsErrors>
   </PropertyGroup>
 

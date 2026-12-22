@@ -320,17 +320,17 @@ public partial class ShaderCompilerIntegrationTests
         var project = ProjectContext.Create("WarningsAsErrors");
         project.WriteAllText("Test.vert", ShaderWithWarning);
 
-        // Building again is not enough to get rid of the error
-        for (var i = 0; i < 2; i++)
+        // Building again is not enough to get rid of the error, and the code of another warning doesn't matter
+        foreach (var otherCode in (string[])["", "XSC00010"])
         {
-            var result = project.Build("-p:TreatWarningsAsErrors=true");
+            var result = project.Build("-p:TreatWarningsAsErrors=true", $"-p:WarningsNotAsErrors={otherCode}");
             Assert.IsFalse(result.Success, "The build should have failed");
             Assert.HasCount(1, result.Diagnostics, result.Output);
             Assert.Contains("Test.vert(2,1): error: '#extension'", result.Diagnostics[0]);
             Assert.Contains("error XSC0001: ", result.Output);
         }
 
-        var notAsErrors = project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile, "-p:TreatWarningsAsErrors=true", "-p:WarningsNotAsErrors=XSC0001");
+        var notAsErrors = project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile, "-p:TreatWarningsAsErrors=true", "-p:WarningsNotAsErrors=CS0168%3Bxsc0001");
         Assert.HasCount(1, notAsErrors.Diagnostics, notAsErrors.Output);
         Assert.Contains("warning XSC0001: ", notAsErrors.Output);
 
