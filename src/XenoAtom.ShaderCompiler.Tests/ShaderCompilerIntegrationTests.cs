@@ -508,9 +508,9 @@ public partial class ShaderCompilerIntegrationTests
 
         public string GetShaderCompilerIntermediateOutputFolder(string configuration = "Debug") => Path.Combine(_projectFolder, "obj", configuration, TargetFrameworkTestProjects, "ShaderCompiler");
 
-        public ProjectAssemblyLoadContext LoadAssembly(string configuration = "Debug")
+        public ProjectAssemblyLoadContext LoadAssembly(string configuration = "Debug", string targetFramework = TargetFrameworkTestProjects)
         {
-            var assemblyPath = Path.Combine(_projectFolder, "bin", configuration, TargetFrameworkTestProjects, $"{_projectName}.dll");
+            var assemblyPath = Path.Combine(_projectFolder, "bin", configuration, targetFramework, $"{_projectName}.dll");
             var projectAssemblyLoadContext = new ProjectAssemblyLoadContext(_projectName, assemblyPath);
             return projectAssemblyLoadContext;
         }

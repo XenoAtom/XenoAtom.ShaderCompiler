@@ -80,6 +80,16 @@
   </EnumProperty>
 
   <EnumProperty
+      Name="ShaderCompilerOption_compression"
+      DisplayName="Compression"
+      Category="Shader"
+      Description="Specifies how the shader is compressed when it is embedded in C# (output kind `csharp`). `zstd` requires .NET 11 or later, `gzip` works with any target framework. The default is no compression.">
+    <EnumValue Name="false" DisplayName="none" />
+    <EnumValue Name="zstd" DisplayName="zstd" />
+    <EnumValue Name="gzip" DisplayName="gzip" />
+  </EnumProperty>
+
+  <EnumProperty
     Name="ShaderCompilerOption_source_language"
     DisplayName="Shader Language"
     Category="Shader"

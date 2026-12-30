@@ -74,10 +74,12 @@
     <CompilerVisibleProperty Include="ShaderCompilerGlobalOption_root_namespace" />
     <CompilerVisibleProperty Include="ShaderCompilerGlobalOption_class_name" />
     <CompilerVisibleProperty Include="ShaderCompilerGlobalOption_test_empty_source_generator" />
+    <CompilerVisibleProperty Include="ShaderCompilerOption_compression" />
     
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="ShaderCompile_SourceGenerator"/>
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="ShaderCompile_RelativePathCSharp"/>
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="ShaderCompilerOption_output_kind"/>
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="ShaderCompilerOption_compression"/>
 
     <!-- The path of all the outputs of a shader, relative to their folder: the Link, or the path relative to the project.
          The parent directories are removed so that a shader outside of the project doesn't have outputs outside of this folder. -->
@@ -164,6 +166,8 @@
       ShaderCompilerOption_auto_bind_uniforms = "$(ShaderCompilerOption_auto_bind_uniforms)"
       ShaderCompilerOption_hlsl_iomap = "$(ShaderCompilerOption_hlsl_iomap)"
       ShaderCompilerOption_defines = "$(ShaderCompilerOption_defines)"
+      ShaderCompilerOption_compression = "$(ShaderCompilerOption_compression)"
+      TargetFrameworkMoniker = "$(TargetFrameworkMoniker)"
       >
       <Output TaskParameter="OutputCompiledShaders" ItemName="ShaderCompileOutput" />
       <Output TaskParameter="ContentFiles" ItemName="ShaderContentFiles" />

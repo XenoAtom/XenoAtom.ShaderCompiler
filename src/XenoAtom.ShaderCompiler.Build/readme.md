@@ -37,6 +37,8 @@ namespace HelloWorld
 }
 ```
 
+Set the property `ShaderCompilerOption_compression` to `true` to compress the embedded shaders. `CompiledShaders.Test_vert_hlsl.Decompress()` then gives the SPIR-V binary.
+
 ## 📖 User Guide
 
 For more details on how to use XenoAtom.ShaderCompiler, please visit the [user guide](https://github.com/XenoAtom/XenoAtom.ShaderCompiler/blob/main/doc/readme.md).

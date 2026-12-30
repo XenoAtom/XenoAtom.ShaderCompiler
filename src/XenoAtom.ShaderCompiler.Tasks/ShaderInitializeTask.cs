@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Runtime.Versioning;
 using System.Text.Json.Serialization;
 using System.Text.Json;
 using Microsoft.Build.Framework;
@@ -74,6 +75,13 @@ namespace XenoAtom.ShaderCompiler.Tasks
         public string? ShaderCompilerOption_hlsl_iomap { get; set;}
 
         public string? ShaderCompilerOption_defines { get; set; }
+
+        public string? ShaderCompilerOption_compression { get; set; }
+
+        /// <summary>
+        /// The target framework of the project that compiles the generated C# code (e.g. `.NETCoreApp,Version=v11.0`).
+        /// </summary>
+        public string? TargetFrameworkMoniker { get; set; }
         
         [Output]
         public ITaskItem[]? OutputCompiledShaders { get; set; }
@@ -134,6 +142,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 AutoBindUniforms = ToBool(ShaderCompilerOption_auto_bind_uniforms),
                 HlslIomap = ToBool(ShaderCompilerOption_hlsl_iomap),
                 Defines = ToStringOpt(ShaderCompilerOption_defines),
+                Compression = ToStringOpt(ShaderCompilerOption_compression),
             };
 
             if (ShaderCompilerGlobalOption_include_directory != null)
@@ -146,7 +155,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
 
             // Parse the output kind
             // As we need to generate the proper output files, we need to parse the output kind
-            if (!TryParseOutputKind(shaderGlobalOptions.OutputKind, out var baseOutputKind))
+            if (!TryParseOutputKind(shaderGlobalOptions.OutputKind, out var baseOutputKind) || !TryParseCompression(shaderGlobalOptions.Compression, out var baseCompression))
             {
                 return false;
             }
@@ -208,12 +217,29 @@ namespace XenoAtom.ShaderCompiler.Tasks
                     AutoBindUniforms = ToBool(inputItem.GetMetadata(nameof(ShaderCompilerOption_auto_bind_uniforms))),
                     HlslIomap = ToBool(inputItem.GetMetadata(nameof(ShaderCompilerOption_hlsl_iomap))),
                     Defines = ToStringOpt(inputItem.GetMetadata(nameof(ShaderCompilerOption_defines))),
+                    Compression = ToStringOpt(inputItem.GetMetadata(nameof(ShaderCompilerOption_compression))),
                 };
 
                 var outputKind = baseOutputKind;
                 if (!string.IsNullOrEmpty(shaderFile.OutputKind) && !TryParseOutputKind(shaderFile.OutputKind, out outputKind))
                 {
                     return false;
+                }
+
+                var compression = baseCompression;
+                if (shaderFile.Compression != null)
+                {
+                    if (!TryParseCompression(shaderFile.Compression, out compression))
+                    {
+                        return false;
+                    }
+
+                    // The property of the project is for the shaders that can be compressed, but this shader asks for it
+                    if (compression != ShaderCompression.None && outputKind != ShaderOutputKind.CSharp)
+                    {
+                        Log.LogError($"The shader `{sourceShaderFile}` cannot be compressed with the output kind `{shaderFile.OutputKind ?? shaderGlobalOptions.OutputKind}`. The option `{nameof(ShaderCompilerOption_compression)}` is only for the output kind `csharp`.");
+                        return false;
+                    }
                 }
 
                 isOutdated |= !File.Exists(spvPath) || !File.Exists(depsPath);
@@ -225,6 +251,12 @@ namespace XenoAtom.ShaderCompiler.Tasks
 
                     if (isSourceGenerate)
                     {
+                        if (compression == ShaderCompression.Zstandard && !SupportsZstandard())
+                        {
+                            Log.LogError($"The compression `zstd` of the shaders requires .NET 11 or later, but the project targets `{TargetFrameworkMoniker}`. Set `{nameof(ShaderCompilerOption_compression)}` to `gzip`, which works with any target framework.");
+                            return false;
+                        }
+
                         shaderFile.OutputCsPath = NormalizePath(inputItem.GetMetadata(ShaderCompilerConstants.ShaderCompile_RelativePathCSharp));
                         isOutdated |= !File.Exists(Path.Combine(CacheCSharpDirectory!, shaderFile.OutputCsPath));
                     }
@@ -439,6 +471,29 @@ namespace XenoAtom.ShaderCompiler.Tasks
             }
 
             return null;
+        }
+
+        private bool SupportsZstandard()
+        {
+            if (string.IsNullOrEmpty(TargetFrameworkMoniker))
+            {
+                return true;
+            }
+
+            var framework = new FrameworkName(TargetFrameworkMoniker);
+            return framework.Identifier == ".NETCoreApp" && framework.Version.Major >= 11;
+        }
+
+        private bool TryParseCompression(string? value, out ShaderCompression compression)
+        {
+            compression = ShaderCompression.None;
+            if (value is null || ShaderCompressionParser.TryParse(value, out compression))
+            {
+                return true;
+            }
+
+            Log.LogError($"Invalid compression `{value}`. Valid values are: {ShaderCompressionParser.ValidValues}.");
+            return false;
         }
 
         private bool TryParseOutputKind(string? outputKind, out ShaderOutputKind shaderOutputKind)

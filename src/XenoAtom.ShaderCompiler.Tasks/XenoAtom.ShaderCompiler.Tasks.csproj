@@ -14,6 +14,8 @@
     <Compile Include="..\XenoAtom.ShaderCompiler\JsonShaderGenerationContext.cs" Link="JsonShaderGenerationContext.cs" />
     <Compile Include="..\XenoAtom.ShaderCompiler\JsonShaderGlobalOptions.cs" Link="JsonShaderGlobalOptions.cs" />
     <Compile Include="..\XenoAtom.ShaderCompiler\ShaderCompilerConstants.cs" Link="ShaderCompilerConstants.cs" />
+    <Compile Include="..\XenoAtom.ShaderCompiler\ShaderCompression.cs" Link="ShaderCompression.cs" />
+    <Compile Include="..\XenoAtom.ShaderCompiler\ShaderCompressionParser.cs" Link="ShaderCompressionParser.cs" />
     <Compile Include="..\XenoAtom.ShaderCompiler\ShaderOutputKind.cs" Link="ShaderOutputKind.cs" />
   </ItemGroup>
 
