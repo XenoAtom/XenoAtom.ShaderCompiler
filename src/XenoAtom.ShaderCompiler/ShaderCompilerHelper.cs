@@ -272,13 +272,20 @@ namespace XenoAtom.ShaderCompiler
                     /// </summary>
                     /// <param name="destination">The memory that receives the SPIR-V binary.</param>
                     /// <returns>The number of bytes written, which is always <see cref="Length"/>.</returns>
-                    /// <exception cref="ArgumentException"><paramref name="destination"/> is shorter than <see cref="Length"/>.</exception>
+                    /// <exception cref="global::System.ArgumentException"><paramref name="destination"/> is shorter than <see cref="Length"/>.</exception>
                 #if NET5_0_OR_GREATER || NETSTANDARD2_1
                     public int Decompress(Span<byte> destination)
                 #else
+                    /// <exception cref="global::System.ArgumentNullException"><paramref name="destination"/> is null.</exception>
                     public int Decompress(byte[] destination)
                 #endif
                     {
+                #if !(NET5_0_OR_GREATER || NETSTANDARD2_1)
+                        if (destination == null)
+                        {
+                            throw new global::System.ArgumentNullException(nameof(destination));
+                        }
+                #endif
                         if (destination.Length < Length)
                         {
                             throw new global::System.ArgumentException("The destination is shorter than the shader.", nameof(destination));

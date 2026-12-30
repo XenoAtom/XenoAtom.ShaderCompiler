@@ -98,6 +98,12 @@ public partial class ShaderCompilerIntegrationTests
         {
             using var shaderLoaderContext = project.LoadAssembly(targetFramework: targetFramework);
             CheckCompressedShaders(shaderLoaderContext, Path.Combine(project.ProjectFolder, "obj", "Debug", targetFramework, "ShaderCompiler"));
+
+            // A null array is an empty span, but .NET Framework has no spans
+            var expectedException = targetFramework == "netstandard2.0" ? typeof(ArgumentNullException) : typeof(ArgumentException);
+            var decompressTo = shaderLoaderContext.LoadCompiledShaders("Usage").GetMethod("DecompressTo")!.CreateDelegate<Func<string, byte[]?, int>>();
+            var exception = Assert.Throws<ArgumentException>(() => decompressTo("Test1", null));
+            Assert.AreEqual(expectedException, exception.GetType());
         }
     }
 
