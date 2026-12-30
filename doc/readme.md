@@ -132,6 +132,7 @@ The following properties can be applied as global properties (inside a `Property
 | `ShaderCompilerOption_defines`                 | Specifies the preprocessor defines for this file. Values are separated by `;`. For example: `MY_VALUE=1;ANOTHER_VALUE`.  | `(empty)`
 | `ShaderCompilerOption_entry_point`             | Specifies the entry point name. This is only significant for HLSL compilation. The default is 'main'. | `main`
 | `ShaderCompilerOption_output_kind`             | Specifies the kind of output for this shader. The default is embedded C# for C# projects, otherwise `content` (file as a Content in the output folder). | `csharp` (For C# projects)
+| `ShaderCompilerOption_compression`             | Compresses the shaders embedded in C#: `true` or `zstd`, `gzip`, or `false`. See [below](#property-shadercompileroption_compression). | `false`
 | `ShaderCompilerOption_source_language`         | Specifies the language of the input shader files. The default is inferred from file extension. | `(empty)`
 | `ShaderCompilerOption_shader_stage`            | Specifies the shader stage: `vertex`, `fragment`, `compute`, `geometry`, `tesscontrol`, `tesseval`, `raygen`, `anyhit`, `closesthit`, `miss`, `intersection` or `callable`. The default is inferred from the file extension, or from a `#pragma shader_stage` in the shader. | `(empty)`
 | `ShaderCompilerOption_optimization_level`      | Specifies which optimization level to use (`O`: performance, `Os`: size, `O0`: zero). | `O`
@@ -208,6 +209,52 @@ or if `$(ShaderCompilerGlobalOption_root_namespace)` is empty:
 
 `$(ShaderCompilerGlobalOption_class_name).tar.gz`
 
+#### Property `ShaderCompilerOption_compression`
+
+SPIR-V is much larger than it has to be. With this property, each shader embedded in C# is compressed by itself. For example, 48 shaders with 3.4 MB of SPIR-V take 0.9 MB with zstd and 1.1 MB with gzip. Small shaders gain less.
+
+```xml
+<PropertyGroup>
+  <ShaderCompilerOption_compression>true</ShaderCompilerOption_compression>
+</PropertyGroup>
+```
+
+| Value            | Description
+|------------------|-------------------------------------------------------
+| `true` or `zstd` | Zstandard, the smallest. The project must target .NET 11 or later, and the shaders cannot be decompressed in a browser.
+| `gzip`           | gzip, for any target framework.
+| `false`          | No compression. This is the default. As a metadata, it excludes one shader.
+
+The property of a compressed shader has the same name as without compression, but it gives a `CompressedShader` instead of the bytes, so the code that uses the shader must say when to decompress it:
+
+```c#
+// To a new array
+byte[] spirv = CompiledShaders.Test_vert_hlsl.Decompress();
+
+// To memory that you already have
+var shader = CompiledShaders.Test_vert_hlsl;
+Span<byte> destination = buffer.AsSpan(0, shader.Length);
+shader.Decompress(destination);
+```
+
+| Member | Cost
+|--------|-------------------------------------------------------
+| `CompiledShaders.Test_vert_hlsl` and its `Length`, the length of the decompressed SPIR-V | Nothing: the compressed bytes stay in the assembly.
+| `byte[] Decompress()` | Decompresses the whole shader and allocates the array, at each call. Call it once, when you create the shader.
+| `int Decompress(Span<byte> destination)` | Decompresses the whole shader at each call, without an array for the result. It returns `Length`, and throws an `ArgumentException` if the destination is shorter.
+
+With .NET Framework, .NET Standard 2.0 and .NET Core 3.1 or older, the destination is a `byte[]`.
+
+A project with several target frameworks can use a different method for each:
+
+```xml
+<PropertyGroup>
+  <ShaderCompilerOption_compression>gzip</ShaderCompilerOption_compression>
+  <ShaderCompilerOption_compression Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">zstd</ShaderCompilerOption_compression>
+</PropertyGroup>
+```
+
+Only the output kind `csharp` is compressed. The property of the project has no effect on the other shaders, and the metadata is an error on them. Use the output kind `tar.gz` for a compressed archive.
 
 #### Property `ShaderCompilerOption_target_env`
 
@@ -324,6 +371,11 @@ Code Generation Options:
                                binding numbers to uniform variables, when an
                                explicit binding is not specified in the shader
                                source.
+      --compression[=<method>]
+                             Compress the shaders that a batch file embeds in C#
+                               . The <method> can be zstd, which is the default,
+                                gzip or false. The options of the batch file
+                               take precedence.
 
 Arguments:
 

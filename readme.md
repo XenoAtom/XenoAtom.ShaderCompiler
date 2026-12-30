@@ -19,6 +19,7 @@ This project provides:
 - The package `XenoAtom.ShaderCompiler.Build` allows to integrate in your C# or any MSBuild projects the compilation of HLSL/GLSL shaders.
   - Works with **any target framework**: only the machine that builds the project needs the .NET 11 SDK.
   - **C# source generator** supports embedding SPIR-V binary returned as `ReadOnlySpan<byte>` (Default mode for C# projects).
+  - Can **compress the embedded shaders** with zstd or gzip.
   - Can generate `tar` / `tar.gz` files to collect all compiled shaders.
   - Can copy SPIR-V files as-is to the output folder shipped with your library/app.
   - **Incremental compiler** that detects includes and dependencies to only compile relevant changes.
