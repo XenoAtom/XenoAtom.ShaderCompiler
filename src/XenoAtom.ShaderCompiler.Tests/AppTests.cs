@@ -250,6 +250,19 @@ public class AppTests : VerifyBase
     }
 
     [TestMethod]
+    [DataRow("--target-env", "Invalid target environment: invalid. Valid values are: [opengl, ")]
+    [DataRow("--target-spv", "Invalid target SPIR-V version: invalid. Valid values are: [spv1.0, ")]
+    [DataRow("--shader-stage", "Invalid shader kind: invalid. Valid values are: [anyhit, ")]
+    [DataRow("-x", "Invalid source language: invalid. Valid values are: [glsl, hlsl]")]
+    public async Task TestInvalidOptionValue(string option, string expectedError)
+    {
+        var (result, _, stdErr) = await RunApp([Path.Combine(GetInputFolderForTest(), "Test.vert.hlsl"), $"{option}=invalid"]);
+
+        Assert.AreNotEqual(0, result);
+        Assert.Contains(expectedError, stdErr);
+    }
+
+    [TestMethod]
     public async Task TestMissingInputFile()
     {
         var input = Path.Combine(GetOutputFolderForTest(), "Missing.vert.hlsl");

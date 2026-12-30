@@ -67,44 +67,29 @@ internal static class ArgumentParser
 
     public static string[] SourceLanguageValues => SourceLanguageMap.Keys.Order(StringComparer.Ordinal).ToArray();
 
-    public static shaderc_env_version ParseTargetEnv(string targetEnv)
+    // The command line passes `getException`, because it only reports its own exception as the error of an option
+
+    public static shaderc_env_version ParseTargetEnv(string targetEnv, Func<string, Exception>? getException = null)
+        => Parse(EnvVersionMap, targetEnv, "target environment", "target-env", getException);
+
+    public static shaderc_spirv_version ParseTargetSpv(string targetSpv, Func<string, Exception>? getException = null)
+        => Parse(SpirvVersionMap, targetSpv, "target SPIR-V version", "target-spv", getException);
+
+    public static shaderc_shader_kind ParseShaderStage(string shaderKind, Func<string, Exception>? getException = null)
+        => Parse(ShaderKindMap, shaderKind, "shader kind", "fshader-stage", getException);
+
+    public static shaderc_source_language ParseSourceLanguage(string sourceLanguage, Func<string, Exception>? getException = null)
+        => Parse(SourceLanguageMap, sourceLanguage, "source language", "source-language", getException);
+
+    private static T Parse<T>(Dictionary<string, T> map, string value, string description, string paramName, Func<string, Exception>? getException)
     {
-        if (EnvVersionMap.TryGetValue(targetEnv, out var envVersion))
+        if (map.TryGetValue(value, out var result))
         {
-            return envVersion;
+            return result;
         }
 
-        throw new ArgumentException($"Invalid target environment: {targetEnv}. Valid values are: [{string.Join(", ", EnvVersionMap.Keys.Order(StringComparer.Ordinal))}]", "target-env");
-    }
-
-    public static shaderc_spirv_version ParseTargetSpv(string targetSpv)
-    {
-        if (SpirvVersionMap.TryGetValue(targetSpv, out var spvVersion))
-        {
-            return spvVersion;
-        }
-
-        throw new ArgumentException($"Invalid target SPIR-V version: {targetSpv}. Valid values are: [{string.Join(", ", SpirvVersionMap.Keys.Order(StringComparer.Ordinal))}]", "target-spv");
-    }
-
-    public static shaderc_shader_kind ParseShaderStage(string shaderKind)
-    {
-        if (ShaderKindMap.TryGetValue(shaderKind, out var kind))
-        {
-            return kind;
-        }
-
-        throw new ArgumentException($"Invalid shader kind: {shaderKind}. Valid values are: [{string.Join(", ", ShaderKindMap.Keys.Order(StringComparer.Ordinal))}]", "fshader-stage");
-    }
-
-    public static shaderc_source_language ParseSourceLanguage(string sourceLanguage)
-    {
-        if (SourceLanguageMap.TryGetValue(sourceLanguage, out var language))
-        {
-            return language;
-        }
-
-        throw new ArgumentException($"Invalid source language: {sourceLanguage}. Valid values are: [{string.Join(", ", SourceLanguageMap.Keys.Order(StringComparer.Ordinal))}]", "source-language");
+        var message = $"Invalid {description}: {value}. Valid values are: [{string.Join(", ", map.Keys.Order(StringComparer.Ordinal))}]";
+        throw getException?.Invoke(message) ?? new ArgumentException(message, paramName);
     }
 
     public static shaderc_optimization_level? ParseOptimizationLevel(string optimizationLevel)
