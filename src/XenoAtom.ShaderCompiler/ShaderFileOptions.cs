@@ -99,6 +99,11 @@ public class ShaderFileOptions
     public bool? HlslIomap { get; set; }
 
     /// <summary>
+    /// Gets or sets how the SPIR-V is compressed when it is embedded in C#. It is not used for the other kinds of output. The default is no compression.
+    /// </summary>
+    public ShaderCompression? Compression { get; set; }
+
+    /// <summary>
     /// Gets the list of defines.
     /// </summary>
     public List<ShaderMacro> Defines { get; } = new();
@@ -129,6 +134,7 @@ public class ShaderFileOptions
         Append(stream, AutoMapLocations);
         Append(stream, AutoBindUniforms);
         Append(stream, HlslIomap);
+        Append(stream, Compression);
         Append(stream, Defines.Count);
         var defines = Defines.OrderBy(x => x.Key, StringComparer.Ordinal);
         foreach (var define in defines)
@@ -172,6 +178,7 @@ public class ShaderFileOptions
             AutoMapLocations = right.AutoMapLocations ?? left.AutoMapLocations,
             AutoBindUniforms = right.AutoBindUniforms ?? left.AutoBindUniforms,
             HlslIomap = right.HlslIomap ?? left.HlslIomap,
+            Compression = right.Compression ?? left.Compression,
         };
 
         result.Defines.AddRange(left.Defines);

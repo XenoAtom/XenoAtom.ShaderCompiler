@@ -100,6 +100,10 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
             outputDepsPath = _app.CacheDirectory != null ? Path.Combine(_app.CacheDirectory, shaderFile.OutputDepsPath) : shaderFile.OutputDepsPath;
         }
 
+        // The compression is only an input of the C# file: without this file, a change of the option must not compile the shader again
+        var compression = csFileToGenerate != null ? mergedOptions.Compression ?? ShaderCompression.None : ShaderCompression.None;
+        mergedOptions.Compression = compression;
+
         var hashOfOptions = Hash(mergedOptions, shaderFile, outputSpvPath, csFileToGenerate != null);
         if (IsUpToDate(inputFilePath, outputSpvPath, outputDepsPath, csFileToGenerate, hashOfOptions))
         {
@@ -298,7 +302,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
 
                     try
                     {
-                        WriteOutputs(shaderFile, span, outputFile, outputDepsPath, csFileToGenerate, hashOfOptions);
+                        WriteOutputs(shaderFile, span, outputFile, outputDepsPath, csFileToGenerate, compression, hashOfOptions);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
@@ -393,7 +397,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         }
     }
 
-    private void WriteOutputs(ShaderFile shaderFile, ReadOnlySpan<byte> spv, string outputFile, string? outputDepsPath, string? csFileToGenerate, Guid hashOfOptions)
+    private void WriteOutputs(ShaderFile shaderFile, ReadOnlySpan<byte> spv, string outputFile, string? outputDepsPath, string? csFileToGenerate, ShaderCompression compression, Guid hashOfOptions)
     {
         CreateDirectoryOfFile(outputFile);
 
@@ -412,7 +416,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
 
         if (csFileToGenerate != null)
         {
-            var csharpContent = ShaderCompilerHelper.GenerateCSharpFile(spv, shaderFile.OutputCSharpPath!, _app.RootNamespace ?? "", _app.ClassName ?? "CompiledShaders", shaderFile.Description);
+            var csharpContent = ShaderCompilerHelper.GenerateCSharpFile(spv, shaderFile.OutputCSharpPath!, _app.RootNamespace ?? "", _app.ClassName ?? "CompiledShaders", shaderFile.Description, compression);
             CreateDirectoryOfFile(csFileToGenerate);
             _app.FileWriteAllBytes(csFileToGenerate, Encoding.UTF8.GetBytes(csharpContent));
         }

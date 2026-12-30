@@ -30,6 +30,7 @@
   <ItemGroup>
     <Compile Include="..\XenoAtom.ShaderCompiler\ArgumentParser.cs" Link="ArgumentParser.cs" />
     <Compile Include="..\XenoAtom.ShaderCompiler\ShaderCompilerConstants.cs" Link="ShaderCompilerConstants.cs" />
+    <Compile Include="..\XenoAtom.ShaderCompiler\ShaderCompressionParser.cs" Link="ShaderCompressionParser.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -66,6 +66,11 @@ Code Generation Options:
                                binding numbers to uniform variables, when an
                                explicit binding is not specified in the shader
                                source.
+      --compression[=<method>]
+                             Compress the shaders that a batch file embeds in C#
+                               . The <method> can be zstd, which is the default,
+                                gzip or false. The options of the batch file
+                               take precedence.
 
 Arguments:
 

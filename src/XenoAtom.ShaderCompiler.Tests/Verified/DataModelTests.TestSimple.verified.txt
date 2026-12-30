@@ -28,7 +28,8 @@
       "auto-map-locations": true,
       "auto-bind-uniforms": true,
       "hlsl-iomap": true,
-      "defines": "MY_DEFINE=1;MY_DEFINE2="
+      "defines": "MY_DEFINE=1;MY_DEFINE2=",
+      "compression": "gzip"
     }
   ],
   "generate-deps-file": true,

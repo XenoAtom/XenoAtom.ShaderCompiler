@@ -109,6 +109,13 @@ public class ShaderCompilerProgram
             {"entry-point=", "The entry point function {<name>}.", v => app.EntryPoint = v!},
             {"auto-map-locations", "Automatically assign locations to all shader inputs and outputs. For HLSL compilation, this option is on by default.", v => app.AutoMapLocations = v != null},
             {"auto-bind-uniforms", "Directs the compiler to automatically assign binding numbers to uniform variables, when an explicit binding is not specified in the shader source.", v => app.AutoBindUniforms = v != null},
+            {"compression:", "Compress the shaders that a batch file embeds in C#. The {<method>} can be zstd, which is the default, gzip or false. The options of the batch file take precedence.", v =>
+                {
+                    app.Compression = ShaderCompressionParser.TryParse(string.IsNullOrEmpty(v) ? "true" : v, out var compression)
+                        ? compression
+                        : throw new CommandOptionException($"Invalid compression: {v}. Valid values are: zstd, gzip, false", "compression");
+                }
+            },
             _,
             "Arguments:",
             _,
@@ -117,6 +124,11 @@ public class ShaderCompilerProgram
             // Run the command
             (CommandRunContext context, string[] _) =>
             {
+                if (app.BatchFile is null && app.Compression is not (null or ShaderCompression.None))
+                {
+                    throw new CommandOptionException("The compression is only for shaders embedded in C#, which requires a batch file (--batch)", "compression");
+                }
+
                 app.InputFiles.AddRange(inputFileNames.Select(x => new ShaderFile(x)
                 {
                     OutputSpvPath = app.OutputFile

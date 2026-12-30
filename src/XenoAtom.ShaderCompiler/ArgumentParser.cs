@@ -130,6 +130,13 @@ internal static class ArgumentParser
         };
     }
 
+    public static ShaderCompression ParseCompression(string compression)
+    {
+        return ShaderCompressionParser.TryParse(compression, out var result)
+            ? result
+            : throw new ArgumentException($"Invalid compression: {compression}. Valid values are: [{ShaderCompressionParser.ValidValues}]", "compression");
+    }
+
     public static ShaderOutputKind ParseOutputKind(string outputKind)
     {
         return outputKind switch

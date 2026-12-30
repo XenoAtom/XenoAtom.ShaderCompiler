@@ -48,6 +48,9 @@ public class DataModelTests : VerifyBase
         shaderFile.Defines.Add(new("MY_DEFINE3", "2"));
         var hash3 = shaderFile.Hash(xxHash128, stream);
         Assert.AreNotEqual(hash, hash3);
+
+        shaderFile.Compression = ShaderCompression.Zstandard;
+        Assert.AreNotEqual(hash3, shaderFile.Hash(xxHash128, stream));
     }
 
     [TestMethod]
@@ -58,6 +61,7 @@ public class DataModelTests : VerifyBase
         {
             EntryPoint = "hello_from_left",
             InvertY = false,
+            Compression = ShaderCompression.None,
         };
         shaderFile1.Defines.Add(new("MY_DEFINE2", "2"));
         shaderFile1.Defines.Add(new("MY_DEFINE3", "3"));
@@ -78,6 +82,7 @@ public class DataModelTests : VerifyBase
         Assert.AreEqual(true, mergedOptions.AutoMapLocations);
         Assert.AreEqual(true, mergedOptions.AutoBindUniforms);
         Assert.AreEqual(true, mergedOptions.HlslIomap);
+        Assert.AreEqual(ShaderCompression.GZip, mergedOptions.Compression);
         Assert.AreEqual(3, mergedOptions.Defines.Count);
         var keyValue = mergedOptions.Defines.FirstOrDefault(x => x.Key == "MY_DEFINE2");
         Assert.IsNotNull(keyValue);
@@ -86,6 +91,7 @@ public class DataModelTests : VerifyBase
         mergedOptions = ShaderFileOptions.Merge(shaderFile2, shaderFile1);
         Assert.AreEqual("hello_from_left", mergedOptions.EntryPoint);
         Assert.AreEqual(false, mergedOptions.InvertY);
+        Assert.AreEqual(ShaderCompression.None, mergedOptions.Compression);
     }
 
     private static JsonShaderGlobalOptions CreateTestGlobalOptions()
@@ -123,6 +129,7 @@ public class DataModelTests : VerifyBase
                 OutputDepsPath = "helloworld.deps",
                 OutputSpvPath = "helloworld.spv",
                 Defines = "MY_DEFINE=1;MY_DEFINE2=",
+                Compression = "gzip",
             }
         );
         return options;

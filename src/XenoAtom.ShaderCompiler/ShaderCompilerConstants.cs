@@ -58,5 +58,6 @@ namespace XenoAtom.ShaderCompiler
         public const string ShaderCompilerOption_auto_bind_uniforms = "auto-bind-uniforms";
         public const string ShaderCompilerOption_hlsl_iomap = "hlsl-iomap";
         public const string ShaderCompilerOption_defines = "defines";
+        public const string ShaderCompilerOption_compression = "compression";
     }
 }

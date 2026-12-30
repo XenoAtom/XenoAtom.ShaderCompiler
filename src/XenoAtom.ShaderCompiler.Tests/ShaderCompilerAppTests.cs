@@ -248,6 +248,7 @@ public class ShaderCompilerAppTests
     [DataRow("description")]
     [DataRow("include")]
     [DataRow("define")]
+    [DataRow("compression")]
     public void IncrementalRecompilesWhenOptionChanges(string option)
     {
         Write("Test.vert.hlsl", VertexShader);
@@ -270,6 +271,9 @@ public class ShaderCompilerAppTests
                 break;
             case "define":
                 options.Defines = "NEW_DEFINE";
+                break;
+            case "compression":
+                options.Compression = "zstd";
                 break;
         }
 
@@ -601,6 +605,141 @@ public class ShaderCompilerAppTests
         Assert.Contains($"public static ReadOnlySpan<byte> {expectedName} => new byte[]", text);
         Assert.Contains("3, 2, 35, 7, 255", text);
         Assert.Contains("/// Hello", text);
+    }
+
+    [TestMethod]
+    public void GeneratedCSharpWithoutCompression()
+    {
+        // This text must not change: without the option, a new version of the package gives the same code
+        const string expected = """
+            using System;
+
+            namespace Root
+            {
+                internal static partial class Shaders
+                {
+                    public static partial class Folder
+                    {
+                        /// <summary>
+                        /// Hello
+                        /// </summary>
+                        #if NET5_0_OR_GREATER || NETSTANDARD2_1
+                        public static ReadOnlySpan<byte> Test_vert_hlsl => new byte[]
+                        #else
+                        public static readonly byte[] Test_vert_hlsl = new byte[]
+                        #endif
+                        {
+                            3, 2, 35, 7, 255
+                        };
+                    }
+                }
+            }
+
+            """;
+
+        var text = ShaderCompilerHelper.GenerateCSharpFile([3, 2, 35, 7, 255], "Folder/Test.vert.hlsl.cs", "Root", "Shaders", "Hello");
+        Assert.AreEqual(expected.ReplaceLineEndings(), text);
+        Assert.AreEqual(text, ShaderCompilerHelper.GenerateCSharpFile([3, 2, 35, 7, 255], "Folder/Test.vert.hlsl.cs", "Root", "Shaders", "Hello", ShaderCompression.None));
+    }
+
+    [TestMethod]
+    [DataRow("true", ShaderCompression.Zstandard)]
+    [DataRow("True", ShaderCompression.Zstandard)]
+    [DataRow("zstd", ShaderCompression.Zstandard)]
+    [DataRow("gzip", ShaderCompression.GZip)]
+    [DataRow("false", ShaderCompression.None)]
+    [DataRow(null, ShaderCompression.None)]
+    public void CompressionOfBatch(string? option, ShaderCompression expected)
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test.vert.hlsl");
+        options.Compression = option;
+        AssertSuccess(Run(options));
+
+        // The file next to it is still the SPIR-V binary
+        var spv = ReadSpv("Test.vert.hlsl");
+        Assert.AreEqual(0x07230203u, BinaryPrimitives.ReadUInt32LittleEndian(spv));
+        var text = File.ReadAllText(Path.Combine(_folder, "cs", "Test.vert.hlsl.cs"));
+        CollectionAssert.AreEqual(spv, Decompress(text, expected));
+        Assert.AreEqual(ShaderCompilerHelper.GenerateCSharpFile(spv, "Test.vert.hlsl.cs", "Root", "Shaders", null, expected), text);
+    }
+
+    [TestMethod]
+    public void CompressionOfFileReplacesOneOfBatch()
+    {
+        var files = new[] { "Test1.vert.hlsl", "Test2.vert.hlsl", "Test3.vert.hlsl" };
+        foreach (var file in files)
+        {
+            Write(file, VertexShader);
+        }
+        var options = CreateBatch(files);
+        options.Compression = "zstd";
+        options.InputFiles[1].Compression = "gzip";
+        options.InputFiles[2].Compression = "false";
+        AssertSuccess(Run(options));
+
+        ShaderCompression[] expected = [ShaderCompression.Zstandard, ShaderCompression.GZip, ShaderCompression.None];
+        for (var i = 0; i < files.Length; i++)
+        {
+            CollectionAssert.AreEqual(ReadSpv(files[i]), Decompress(File.ReadAllText(Path.Combine(_folder, "cs", $"{files[i]}.cs")), expected[i]));
+        }
+
+        // Only the shader with another compression is compiled again
+        options.InputFiles[1].Compression = "true";
+        CollectionAssert.AreEqual(new[] { "Test2.vert.hlsl.cs", "Test2.vert.hlsl.spv", "Test2.vert.hlsl.deps" }, Run(options).WrittenFiles);
+    }
+
+    [TestMethod]
+    [DataRow("content")]
+    [DataRow("tar")]
+    [DataRow("tar.gz")]
+    public void CompressionIsNotUsedByOtherOutputKinds(string outputKind)
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test.vert.hlsl");
+        options.OutputKind = outputKind;
+        AssertSuccess(Run(options));
+
+        options.Compression = "zstd";
+        var result = Run(options);
+
+        AssertSuccess(result);
+        Assert.IsEmpty(result.WrittenFiles);
+    }
+
+    [TestMethod]
+    public void InvalidCompressionIsReported()
+    {
+        Write("Test.vert.hlsl", VertexShader);
+        var options = CreateBatch("Test.vert.hlsl");
+        options.Compression = "lzma";
+
+        var exception = Assert.ThrowsExactly<ArgumentException>(() => Run(options));
+
+        Assert.Contains("Invalid compression: lzma. Valid values are: [true, zstd, gzip, false]", exception.Message);
+    }
+
+    /// <summary>
+    /// Gets the SPIR-V binary from a generated C# file.
+    /// </summary>
+    private static byte[] Decompress(string text, ShaderCompression compression)
+    {
+        var lines = text.Split(Environment.NewLine);
+        var index = Array.FindIndex(lines, line => line.Trim() == "#endif") + 2;
+        var data = lines[index].Split(',').Select(byte.Parse).ToArray();
+        if (compression == ShaderCompression.None)
+        {
+            Assert.AreEqual("};", lines[index + 1].Trim());
+            return data;
+        }
+
+        using Stream stream = compression == ShaderCompression.GZip
+            ? new GZipStream(new MemoryStream(data), CompressionMode.Decompress)
+            : new ZstandardStream(new MemoryStream(data), CompressionMode.Decompress);
+        var spv = new MemoryStream();
+        stream.CopyTo(spv);
+        Assert.AreEqual($"}}, {spv.Length});", lines[index + 1].Trim());
+        return spv.ToArray();
     }
 
     private sealed record RunResult(int ExitCode, string Output, List<string> WrittenFiles);

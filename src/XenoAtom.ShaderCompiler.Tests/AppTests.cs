@@ -2,6 +2,7 @@
 // Licensed under the BSD-Clause 2 license.
 // See license.txt file in the project root for full license information.
 
+using System.Text.Json;
 using XenoAtom.CommandLine;
 
 namespace XenoAtom.ShaderCompiler.Tests;
@@ -208,6 +209,47 @@ public class AppTests : VerifyBase
     }
 
     [TestMethod]
+    [DataRow("--compression", "zstd")]
+    [DataRow("--compression=zstd", "zstd")]
+    [DataRow("--compression=gzip", "gzip")]
+    [DataRow("--compression=false", null)]
+    public async Task TestCompressionOfBatch(string option, string? expectedCompression)
+    {
+        var folder = GetOutputFolderForTest(option.Replace('=', '_'));
+        var batchFile = Path.Combine(folder, "batch.json");
+        var options = new JsonShaderGlobalOptions { CacheDirectory = folder, CacheCSharpDirectory = folder, OutputKind = "csharp" };
+        options.InputFiles.Add(new JsonShaderFile { InputFilePath = Path.Combine(GetInputFolderForTest(), "Test.vert.hlsl"), OutputSpvPath = "Test.spv", OutputCsPath = "Test.cs" });
+        await File.WriteAllTextAsync(batchFile, JsonSerializer.Serialize(options, JsonShaderGenerationContext.Default.JsonShaderGlobalOptions), TestContext.CancellationToken);
+
+        var (result, stdOut, stdErr) = await RunApp(["--batch", batchFile, option]);
+
+        Assert.AreEqual(0, result, stdOut + stdErr);
+        var text = await File.ReadAllTextAsync(Path.Combine(folder, "Test.cs"), TestContext.CancellationToken);
+        // The first bytes of a zstd frame, of a gzip file and of a SPIR-V binary
+        Assert.Contains(expectedCompression switch { "zstd" => " 40, 181, 47, 253, ", "gzip" => " 31, 139, 8, ", _ => " 3, 2, 35, 7, " }, text);
+    }
+
+    [TestMethod]
+    public async Task TestCompressionWithoutBatch()
+    {
+        var output = Path.Combine(GetOutputFolderForTest(), "Test.spv");
+        var (result, _, stdErr) = await RunApp([Path.Combine(GetInputFolderForTest(), "Test.vert.hlsl"), "-o", output, "--compression"]);
+
+        Assert.AreNotEqual(0, result);
+        Assert.Contains("--batch", stdErr);
+        Assert.IsFalse(File.Exists(output));
+    }
+
+    [TestMethod]
+    public async Task TestInvalidCompression()
+    {
+        var (result, _, stdErr) = await RunApp([Path.Combine(GetInputFolderForTest(), "Test.vert.hlsl"), "--compression=lzma"]);
+
+        Assert.AreNotEqual(0, result);
+        Assert.Contains("Invalid compression: lzma. Valid values are: zstd, gzip, false", stdErr);
+    }
+
+    [TestMethod]
     public async Task TestMissingInputFile()
     {
         var input = Path.Combine(GetOutputFolderForTest(), "Missing.vert.hlsl");
@@ -224,9 +266,9 @@ public class AppTests : VerifyBase
         return folder;
     }
 
-    private string GetOutputFolderForTest()
+    private string GetOutputFolderForTest(string suffix = "")
     {
-        var folder = Path.Combine(AppContext.BaseDirectory, "AppTests", $"output_{TestContext.TestName}");
+        var folder = Path.Combine(AppContext.BaseDirectory, "AppTests", $"output_{TestContext.TestName}{suffix}");
         if (Directory.Exists(folder))
         {
             Directory.Delete(folder, true);

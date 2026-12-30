@@ -124,6 +124,12 @@ namespace XenoAtom.ShaderCompiler
         [JsonPropertyName(ShaderCompilerOption_defines)]
         public string? Defines { get; set; }
 
+        /// <summary>
+        /// Gets or sets the compression of a shader embedded in C# (true, zstd, gzip, false).
+        /// </summary>
+        [JsonPropertyName(ShaderCompilerOption_compression)]
+        public string? Compression { get; set; }
+
 #if SHADER_COMPILER_RUNTIME
         /// <summary>
         /// Creates a runtime instance of <see cref="ShaderFileOptions"/> from this instance.
@@ -149,6 +155,7 @@ namespace XenoAtom.ShaderCompiler
             runtime.AutoMapLocations = AutoMapLocations;
             runtime.AutoBindUniforms = AutoBindUniforms;
             runtime.HlslIomap = HlslIomap;
+            runtime.Compression = Compression is null ? null : ArgumentParser.ParseCompression(Compression);
 
             var defines = Defines;
             if (!string.IsNullOrEmpty(defines))
