@@ -209,6 +209,7 @@
       <FileWrites Include="@(ShaderCompileOutput)"/>
       <FileWrites Include="@(ShaderCompileOutput->'%(ShaderCompile_PathDeps)')"/>
       <FileWrites Include="@(_ShaderCompile_CSharpFile)"/>
+      <FileWrites Include="$(_ShaderCompilerOutputCSharpDirectory)CompressedShader.cs" Condition="Exists('$(_ShaderCompilerOutputCSharpDirectory)CompressedShader.cs')"/>
       <FileWrites Include="@(ShaderContentFiles)"/>
     </ItemGroup>
   </Target>

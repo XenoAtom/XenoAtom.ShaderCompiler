@@ -686,7 +686,28 @@ public class ShaderCompilerAppTests
 
         // Only the shader with another compression is compiled again
         options.InputFiles[1].Compression = "true";
-        CollectionAssert.AreEqual(new[] { "Test2.vert.hlsl.cs", "Test2.vert.hlsl.spv", "Test2.vert.hlsl.deps" }, Run(options).WrittenFiles);
+        CollectionAssert.AreEqual(new[] { "Test2.vert.hlsl.cs", "Test2.vert.hlsl.spv", "Test2.vert.hlsl.deps", "CompressedShader.cs" }, Run(options).WrittenFiles);
+    }
+
+    [TestMethod]
+    public void TypeOfCompressedShadersIsGenerated()
+    {
+        Write("Test1.vert.hlsl", VertexShader);
+        Write("Test2.vert.hlsl", VertexShader);
+        var typeFile = Path.Combine(_folder, "cs", "CompressedShader.cs");
+        var options = CreateBatch("Test1.vert.hlsl", "Test2.vert.hlsl");
+        AssertSuccess(Run(options));
+        Assert.IsFalse(File.Exists(typeFile));
+
+        options.Compression = "zstd";
+        AssertSuccess(Run(options));
+        Assert.AreEqual(ShaderCompilerHelper.GenerateCSharpCompressedShaderFile("Root", "Shaders", true, false), File.ReadAllText(typeFile));
+        Assert.IsEmpty(Run(options).WrittenFiles);
+
+        // It has the decoders for all shaders, also for the one that is up-to-date
+        options.InputFiles[1].Compression = "gzip";
+        AssertSuccess(Run(options));
+        Assert.AreEqual(ShaderCompilerHelper.GenerateCSharpCompressedShaderFile("Root", "Shaders", true, true), File.ReadAllText(typeFile));
     }
 
     [TestMethod]

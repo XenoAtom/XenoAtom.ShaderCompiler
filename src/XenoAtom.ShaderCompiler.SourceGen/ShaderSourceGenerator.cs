@@ -45,7 +45,6 @@ namespace XenoAtom.ShaderCompiler.SourceGen
                             string.Equals(sourceGenEnabled, "true", StringComparison.OrdinalIgnoreCase) &&
                             options.TryGetValue(BuildMetadataSourceRelativeCSharpFile, out var csRelativeFilePath) && !string.IsNullOrEmpty(csRelativeFilePath))
                         {
-                            var compression = GetCompression(options, analyzerConfigOptions.GlobalOptions);
                             SourceText? sourceText = null;
                             // Used for internal testing (case of Incremental Source Generator without a build to simulate the behavior in the IDE)
                             if (!analyzerConfigOptions.GlobalOptions.TryGetValue(BuildPropertyTestEmptySourceGenerator, out var testEmptySourceGen) ||
@@ -55,8 +54,20 @@ namespace XenoAtom.ShaderCompiler.SourceGen
                             }
                             // We generate an empty file if the sourceText is null
                             // This happens when the IDE hasn't built anything, but we still want to generate a file with accessible properties for the shaders.
-                            var text = sourceText != null ? sourceText.ToString() : ShaderCompilerHelper.GenerateCSharpFile(Array.Empty<byte>(), compression == ShaderCompression.None ? null : 0, csRelativeFilePath, csNamespace, csClassName, null);
-                            
+                            string text;
+                            ShaderCompression compression;
+                            if (sourceText != null)
+                            {
+                                // The options can be different from the ones that the file was generated with
+                                text = sourceText.ToString();
+                                compression = ShaderCompilerHelper.GetCompressionOfCSharpFile(text);
+                            }
+                            else
+                            {
+                                compression = GetCompression(options, analyzerConfigOptions.GlobalOptions);
+                                text = ShaderCompilerHelper.GenerateCSharpFile(Array.Empty<byte>(), compression, 0, csRelativeFilePath, csNamespace, csClassName, null);
+                            }
+
                             return (Path: csRelativeFilePath, Text: text, Compression: compression);
                         }
 
@@ -83,7 +94,8 @@ namespace XenoAtom.ShaderCompiler.SourceGen
                 var ((hasZstandard, hasGZip), (csNamespace, csClassName)) = source;
                 if (hasZstandard || hasGZip)
                 {
-                    spc.AddSource("CompressedShader.g.cs", ShaderCompilerHelper.GenerateCSharpCompressedShaderFile(csNamespace, csClassName, hasZstandard, hasGZip));
+                    // The name of a shader cannot have these braces, see GetHintName
+                    spc.AddSource("{CompressedShader}.cs", ShaderCompilerHelper.GenerateCSharpCompressedShaderFile(csNamespace, csClassName, hasZstandard, hasGZip));
                 }
             });
         }
@@ -104,7 +116,7 @@ namespace XenoAtom.ShaderCompiler.SourceGen
         }
 
         /// <summary>
-        /// Gets the compression of a shader: its metadata, or else the property of the project. The build reports an invalid value.
+        /// Gets the compression of a shader that is not compiled yet: its metadata, or else the property of the project. The build reports an invalid value.
         /// </summary>
         private static ShaderCompression GetCompression(AnalyzerConfigOptions options, AnalyzerConfigOptions globalOptions)
         {

@@ -8,6 +8,7 @@ using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -21,6 +22,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
     private readonly Dictionary<string, DateTime> _includeFilesLastWriteTime = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly Stack<ShaderCompilerContext> _contexts = new();
     private readonly List<(string RelativeSpvPath, string FullSpvPath, ShaderOutputKind OutputKind)> _processedFiles = new();
+    private readonly HashSet<ShaderCompression> _compressionsOfCSharp = new();
     private readonly List<string> _batchIncludeDirectories = new();
     private volatile bool _hasOnlyPreprocessedFile;
 
@@ -202,7 +204,7 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             }
 
             // An archive with a missing shader would look complete, so keep the previous one until all shaders compile
-            if (runResult == 0 && !ProcessTar(error))
+            if (runResult == 0 && (!ProcessTar(error) || !WriteCompressedShaderType(error)))
             {
                 runResult = 1;
             }
@@ -220,9 +222,38 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             {
                 _processedFiles.Clear();
             }
+
+            lock (_compressionsOfCSharp)
+            {
+                _compressionsOfCSharp.Clear();
+            }
         }
 
         return runResult;
+    }
+
+    /// <summary>
+    /// Writes the C# file with the type of the compressed shaders. The MSBuild integration doesn't use it: the source generator also has to work before any build.
+    /// </summary>
+    private bool WriteCompressedShaderType(TextWriter error)
+    {
+        if (_compressionsOfCSharp.Count == 0) return true;
+
+        var csFile = Path.Combine(CacheCSharpDirectory!, "CompressedShader.cs");
+        try
+        {
+            var text = ShaderCompilerHelper.GenerateCSharpCompressedShaderFile(RootNamespace ?? "", ClassName ?? "CompiledShaders", _compressionsOfCSharp.Contains(ShaderCompression.Zstandard), _compressionsOfCSharp.Contains(ShaderCompression.GZip));
+            if (!FileExists(csFile) || FileReadAllText(csFile) != text)
+            {
+                FileWriteAllBytes(csFile, Encoding.UTF8.GetBytes(text));
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine($"{csFile}(1): error: Cannot write the type of the compressed shaders. {ex.Message}");
+            return false;
+        }
     }
 
     private bool ProcessTar(TextWriter error)
@@ -386,6 +417,19 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
         lock (_processedFiles)
         {
             _processedFiles.Add((relativeOutputSpv, outputSpv, outputKind));
+        }
+    }
+
+    /// <summary>
+    /// Notifies that a C# file contains a shader with this compression.
+    /// </summary>
+    internal void AddCompressionOfCSharp(ShaderCompression compression)
+    {
+        if (compression == ShaderCompression.None) return;
+
+        lock (_compressionsOfCSharp)
+        {
+            _compressionsOfCSharp.Add(compression);
         }
     }
 

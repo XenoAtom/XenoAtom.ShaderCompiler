@@ -254,7 +254,9 @@ A project with several target frameworks can use a different method for each:
 </PropertyGroup>
 ```
 
-Only the output kind `csharp` is compressed. The property of the project has no effect on the other shaders, and the metadata is an error on them. Use the output kind `tar.gz` for a compressed archive.
+Only the output kind `csharp` is compressed. The property of the project has no effect on the other shaders, and it is an error to ask for a compression in their metadata. Use the output kind `tar.gz` for a compressed archive.
+
+The type `CompressedShader` is in the class of the shaders, so a folder of shaders cannot have this name.
 
 #### Property `ShaderCompilerOption_target_env`
 

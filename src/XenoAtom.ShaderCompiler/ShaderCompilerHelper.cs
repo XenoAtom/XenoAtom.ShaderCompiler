@@ -14,6 +14,10 @@ namespace XenoAtom.ShaderCompiler
     /// </summary>
     public class ShaderCompilerHelper
     {
+        // The first line of the C# file of a compressed shader
+        private const string ZstandardComment = "// Compressed with zstd";
+        private const string GZipComment = "// Compressed with gzip";
+
         /// <summary>
         /// Generates a C# file from a SPIR-V binary.
         /// </summary>
@@ -24,7 +28,7 @@ namespace XenoAtom.ShaderCompiler
         /// <param name="description">An optional description for the SPIR-V binary.</param>
         /// <returns>A C# string representation of the SPIR-V binary, embeddable in a C# compilation pipeline.</returns>
         public static string GenerateCSharpFile(ReadOnlySpan<byte> spv, string csRelativeFilePath, string csNamespace, string csClassName, string? description)
-            => GenerateCSharpFile(spv, null, csRelativeFilePath, csNamespace, csClassName, description);
+            => GenerateCSharpFile(spv, ShaderCompression.None, spv.Length, csRelativeFilePath, csNamespace, csClassName, description);
 
 #if SHADER_COMPILER_RUNTIME
         /// <summary>
@@ -42,13 +46,20 @@ namespace XenoAtom.ShaderCompiler
         /// </returns>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="compression"/> is not a valid value.</exception>
         public static string GenerateCSharpFile(ReadOnlySpan<byte> spv, string csRelativeFilePath, string csNamespace, string csClassName, string? description, ShaderCompression compression)
-            => compression == ShaderCompression.None
-                ? GenerateCSharpFile(spv, null, csRelativeFilePath, csNamespace, csClassName, description)
-                : GenerateCSharpFile(ShaderCompressor.Compress(spv, compression), spv.Length, csRelativeFilePath, csNamespace, csClassName, description);
+            => GenerateCSharpFile(compression == ShaderCompression.None ? spv : ShaderCompressor.Compress(spv, compression), compression, spv.Length, csRelativeFilePath, csNamespace, csClassName, description);
 #endif
 
-        // The data is compressed when there is a value for lengthOfCompressed, which is the length of the SPIR-V binary
-        internal static string GenerateCSharpFile(ReadOnlySpan<byte> data, int? lengthOfCompressed, string csRelativeFilePath, string csNamespace, string csClassName, string? description)
+        /// <summary>
+        /// Gets the compression of a shader from its generated C# file, which is the only thing that always agrees with the compressed bytes:
+        /// the options can have changed since it was generated.
+        /// </summary>
+        internal static ShaderCompression GetCompressionOfCSharpFile(string text)
+            => text.StartsWith(ZstandardComment, StringComparison.Ordinal) ? ShaderCompression.Zstandard
+                : text.StartsWith(GZipComment, StringComparison.Ordinal) ? ShaderCompression.GZip
+                : ShaderCompression.None;
+
+        // The data is already compressed, and the length is the one of the SPIR-V binary
+        internal static string GenerateCSharpFile(ReadOnlySpan<byte> data, ShaderCompression compression, int length, string csRelativeFilePath, string csNamespace, string csClassName, string? description)
         {
             var csNames = csRelativeFilePath.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
             csNames[^1] = Path.GetFileNameWithoutExtension(csNames[^1]); // Remove .cs extension
@@ -59,6 +70,11 @@ namespace XenoAtom.ShaderCompiler
 
             // A byte takes at most 5 characters, and usually fewer than 4
             var builder = new StringBuilderIndented(1024 + data.Length * 4);
+            var isCompressed = compression != ShaderCompression.None;
+            if (isCompressed)
+            {
+                builder.AppendLine(compression == ShaderCompression.Zstandard ? ZstandardComment : GZipComment);
+            }
             builder.AppendLine("using System;");
             builder.AppendLine();
 
@@ -91,18 +107,18 @@ namespace XenoAtom.ShaderCompiler
                 }
 
                 builder.AppendLine("#if NET5_0_OR_GREATER || NETSTANDARD2_1");
-                builder.AppendLine(lengthOfCompressed.HasValue
+                builder.AppendLine(isCompressed
                     ? $"public static CompressedShader {csFinalName} => new CompressedShader(new byte[]"
                     : $"public static ReadOnlySpan<byte> {csFinalName} => new byte[]");
                 builder.AppendLine("#else");
-                builder.AppendLine(lengthOfCompressed.HasValue
+                builder.AppendLine(isCompressed
                     ? $"public static readonly CompressedShader {csFinalName} = new CompressedShader(new byte[]"
                     : $"public static readonly byte[] {csFinalName} = new byte[]");
                 builder.AppendLine("#endif");
                 builder.OpenBlock();
                 builder.AppendBytesLine(data);
                 builder.Unindent();
-                builder.AppendLine(lengthOfCompressed.HasValue ? $"}}, {lengthOfCompressed.Value.ToString(CultureInfo.InvariantCulture)});" : "};");
+                builder.AppendLine(isCompressed ? $"}}, {length.ToString(CultureInfo.InvariantCulture)});" : "};");
 
                 for (int i = 0; i < csNames.Length - 1; i++)
                 {
@@ -143,8 +159,9 @@ namespace XenoAtom.ShaderCompiler
                     {
                         {{invalidData}}
                     }
+                    return Length;
                     #else
-                    throw new PlatformNotSupportedException("A shader compressed with zstd requires .NET 11 or later.");
+                    throw new global::System.PlatformNotSupportedException("A shader compressed with zstd requires .NET 11 or later.");
                     #endif
                     """,
                 (false, true) => $$"""
@@ -153,6 +170,7 @@ namespace XenoAtom.ShaderCompiler
                     {
                         {{invalidData}}
                     }
+                    return Length;
                     #else
                     #if NET5_0_OR_GREATER || NETSTANDARD2_1
                     var compressed = _compressed.ToArray();
@@ -176,6 +194,7 @@ namespace XenoAtom.ShaderCompiler
                             written += read;
                         }
                     }
+                    return Length;
                     #endif
                     """,
                 (true, true) => $$"""
@@ -190,8 +209,9 @@ namespace XenoAtom.ShaderCompiler
                     {
                         {{invalidData}}
                     }
+                    return Length;
                     #else
-                    throw new PlatformNotSupportedException("A shader compressed with zstd requires .NET 11 or later.");
+                    throw new global::System.PlatformNotSupportedException("A shader compressed with zstd requires .NET 11 or later.");
                     #endif
                     """,
                 _ => throw new ArgumentException("At least one compression is required", nameof(hasZstandard))
@@ -261,14 +281,13 @@ namespace XenoAtom.ShaderCompiler
                     {
                         if (destination.Length < Length)
                         {
-                            throw new ArgumentException("The destination is shorter than the shader.", nameof(destination));
+                            throw new global::System.ArgumentException("The destination is shorter than the shader.", nameof(destination));
                         }
 
                 """);
             builder.Indent();
             builder.Indent();
             builder.AppendLines(decompress);
-            builder.AppendLine("return Length;");
             builder.CloseBlock();
             builder.CloseBlock();
 

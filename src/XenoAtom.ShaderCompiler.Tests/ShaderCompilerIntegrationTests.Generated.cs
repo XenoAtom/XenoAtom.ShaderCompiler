@@ -509,11 +509,17 @@ public partial class ShaderCompilerIntegrationTests
 
     [TestMethod]
     [DataRow("csharp")]
+    [DataRow("csharp", "true")]
     [DataRow("tar.gz")]
     [DataRow("content")]
-    public void CleanDeletesOutputs(string outputKind)
+    public void CleanDeletesOutputs(string outputKind, string compression = "")
     {
-        var project = ProjectContext.Create($"Clean_{outputKind}", $"<PropertyGroup><ShaderCompilerOption_output_kind>{outputKind}</ShaderCompilerOption_output_kind></PropertyGroup>");
+        var project = ProjectContext.Create($"Clean_{outputKind}{compression}", $"""
+            <PropertyGroup>
+              <ShaderCompilerOption_output_kind>{outputKind}</ShaderCompilerOption_output_kind>
+              <ShaderCompilerOption_compression>{compression}</ShaderCompilerOption_compression>
+            </PropertyGroup>
+            """);
         project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
         // The files to clean must also be tracked by a build that doesn't compile anything

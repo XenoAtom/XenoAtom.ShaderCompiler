@@ -216,6 +216,77 @@ public partial class ShaderCompilerIntegrationTests
         project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
     }
 
+    [TestMethod]
+    [DataRow("zstd")]
+    [DataRow("false")]
+    public void CompressionChangedByTarget(string compression)
+    {
+        // The items of the source generator are created before this target, so they still have the option of the project
+        var project = ProjectContext.Create($"CompressionByTarget_{compression}", $"""
+            <PropertyGroup>
+              <ShaderCompilerOption_compression>{compression}</ShaderCompilerOption_compression>
+            </PropertyGroup>
+            <Target Name="SetCompression" BeforeTargets="ShaderCompileRetrieveDependencies">
+              <ItemGroup>
+                <ShaderCompile>
+                  <ShaderCompilerOption_compression>gzip</ShaderCompilerOption_compression>
+                </ShaderCompile>
+              </ItemGroup>
+            </Target>
+            """);
+        project.WriteAllText("Test1.vert.hlsl", ShaderHlsl1);
+        project.WriteAllText("Test2.vert.hlsl", ShaderHlsl2);
+        project.WriteAllText("Usage.cs", CompressedShaderUsage.Replace("ROOT", project.Name));
+
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile);
+
+        using var shaderLoaderContext = project.LoadAssembly();
+        CheckCompressedShaders(shaderLoaderContext, project.GetShaderCompilerIntermediateOutputFolder());
+    }
+
+    [TestMethod]
+    [DataRow("net11.0", "gzip", "false")]
+    [DataRow("net11.0", "false", "gzip")]
+    [DataRow("net8.0", "gzip", "zstd")]
+    public void CompressionChangedInIDE(string targetFramework, string compression, string newCompression)
+    {
+        // The IDE compiles the C# code without the target that compiles the shaders, so with the files of the last build
+        var project = ProjectContext.Create($"CompressionInIDE_{compression}_{newCompression}", $"""
+            <PropertyGroup>
+              <TargetFramework>{targetFramework}</TargetFramework>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+            </PropertyGroup>
+            """);
+        project.WriteAllText("Test1.vert.hlsl", ShaderHlsl1);
+        project.BuildAndCheck(TaskExecutedWithShaderAndCSharpCompile, $"-p:ShaderCompilerOption_compression={compression}");
+
+        var result = project.Build("-t:Compile", "-p:DesignTimeBuild=true", $"-p:ShaderCompilerOption_compression={newCompression}");
+        Assert.IsTrue(result.Success, result.Output);
+    }
+
+    [TestMethod]
+    [DataRow("Hint", "CompressedShader.g")]
+    [DataRow("Exception", "ArgumentException/Test.vert.hlsl")]
+    public void CompressedShaderWithSpecialName(string name, string link)
+    {
+        var project = ProjectContext.Create($"SpecialName_{name}", $"""
+            <PropertyGroup>
+              <TargetFrameworks>net8.0;net11.0</TargetFrameworks>
+              <TargetFramework></TargetFramework>
+              <ShaderCompilerOption_compression>gzip</ShaderCompilerOption_compression>
+            </PropertyGroup>
+            <ItemGroup>
+              <ShaderCompile Update="Test.vert.hlsl" Link="{link}"/>
+            </ItemGroup>
+            """);
+        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+
+        var result = project.Build();
+
+        Assert.IsTrue(result.Success, result.Output);
+        Assert.DoesNotContain("CS8785", result.Output);
+    }
+
     private static void CheckCompressedShaders(ProjectAssemblyLoadContext shaderLoaderContext, string spvFolder)
     {
         var usage = shaderLoaderContext.LoadCompiledShaders("Usage");

@@ -107,6 +107,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
         var hashOfOptions = Hash(mergedOptions, shaderFile, outputSpvPath, csFileToGenerate != null);
         if (IsUpToDate(inputFilePath, outputSpvPath, outputDepsPath, csFileToGenerate, hashOfOptions))
         {
+            _app.AddCompressionOfCSharp(compression);
             AddProcessedFile(shaderFile, outputKind, outputSpvPath);
             return true;
         }
@@ -310,6 +311,7 @@ internal unsafe partial class ShaderCompilerContext : IDisposable
                         return false;
                     }
 
+                    _app.AddCompressionOfCSharp(compression);
                     AddProcessedFile(shaderFile, outputKind, outputSpvPath);
                 }
             }
