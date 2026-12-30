@@ -241,25 +241,37 @@ public class AppTests : VerifyBase
     }
 
     [TestMethod]
-    public async Task TestInvalidCompression()
-    {
-        var (result, _, stdErr) = await RunApp([Path.Combine(GetInputFolderForTest(), "Test.vert.hlsl"), "--compression=lzma"]);
-
-        Assert.AreNotEqual(0, result);
-        Assert.Contains("Invalid compression: lzma. Valid values are: zstd, gzip, false", stdErr);
-    }
-
-    [TestMethod]
-    [DataRow("--target-env", "Invalid target environment: invalid. Valid values are: [opengl, ")]
-    [DataRow("--target-spv", "Invalid target SPIR-V version: invalid. Valid values are: [spv1.0, ")]
-    [DataRow("--shader-stage", "Invalid shader kind: invalid. Valid values are: [anyhit, ")]
-    [DataRow("-x", "Invalid source language: invalid. Valid values are: [glsl, hlsl]")]
+    [DataRow("--target-env", "Invalid value `invalid` of the option `--target-env`. Valid values are: opengl, ")]
+    [DataRow("--target-spv", "Invalid value `invalid` of the option `--target-spv`. Valid values are: spv1.0, ")]
+    [DataRow("--shader-stage", "Invalid value `invalid` of the option `--shader-stage`. Valid values are: anyhit, ")]
+    [DataRow("-x", "Invalid value `invalid` of the option `-x`. Valid values are: glsl, hlsl.")]
+    [DataRow("--compression", "Invalid value `invalid` of the option `--compression`. Valid values are: true, zstd, gzip, false.")]
     public async Task TestInvalidOptionValue(string option, string expectedError)
     {
         var (result, _, stdErr) = await RunApp([Path.Combine(GetInputFolderForTest(), "Test.vert.hlsl"), $"{option}=invalid"]);
 
         Assert.AreNotEqual(0, result);
         Assert.Contains(expectedError, stdErr);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task TestInvalidOptionValueInBatch(bool isShaderOption)
+    {
+        var folder = GetOutputFolderForTest(isShaderOption.ToString());
+        var batchFile = Path.Combine(folder, "batch.json");
+        var options = new JsonShaderGlobalOptions { CacheDirectory = folder, OutputKind = "content" };
+        var shader = new JsonShaderFile { InputFilePath = Path.Combine(GetInputFolderForTest(), "Test.vert.hlsl"), OutputSpvPath = "Test.spv" };
+        options.InputFiles.Add(shader);
+        JsonShaderFileOptions invalidOptions = isShaderOption ? shader : options;
+        invalidOptions.TargetEnv = "invalid";
+        await File.WriteAllTextAsync(batchFile, JsonSerializer.Serialize(options, JsonShaderGenerationContext.Default.JsonShaderGlobalOptions), TestContext.CancellationToken);
+
+        var (result, _, stdErr) = await RunApp(["--batch", batchFile]);
+
+        Assert.AreNotEqual(0, result);
+        Assert.Contains($"Error in the batch file `{batchFile}`: {(isShaderOption ? $"{shader.InputFilePath}: " : "")}Invalid value `invalid` of the option `target-env`. Valid values are: opengl, ", stdErr);
     }
 
     [TestMethod]

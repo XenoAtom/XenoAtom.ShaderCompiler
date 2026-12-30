@@ -148,6 +148,8 @@ The following properties can be applied as global properties (inside a `Property
 | `ShaderCompilerOption_hlsl_iomap`              | Directs the compiler to use HLSL register assignments as binding values. | `false`
 | `ShaderCompilerOption_description`             | Specifies the description of this shader. The description will be used to generate a property summary description in the generated C# API. | `(empty)`
 
+The build fails with an error that names the valid values when `ShaderCompilerOption_output_kind`, `ShaderCompilerOption_compression`, `ShaderCompilerOption_source_language`, `ShaderCompilerOption_shader_stage`, `ShaderCompilerOption_target_env` or `ShaderCompilerOption_target_spv` has another one.
+
 For example:
 
 ```xml

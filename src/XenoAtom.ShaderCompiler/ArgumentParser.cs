@@ -59,6 +59,22 @@ internal static class ArgumentParser
         { "hlsl", shaderc_source_language.shaderc_source_language_hlsl },
     };
 
+    private static readonly Dictionary<string, ShaderCompilerMode> CompilerModeMap = new(StringComparer.Ordinal)
+    {
+        { "default", ShaderCompilerMode.Default },
+        { "preprocessor-and-compile", ShaderCompilerMode.PreprocessorAndCompile },
+        { "preprocessor-only", ShaderCompilerMode.PreprocessorOnly },
+        { "preprocessor-compile-and-disassemble", ShaderCompilerMode.PreprocessorCompileAndDisassemble },
+    };
+
+    private static readonly Dictionary<string, ShaderOutputKind> OutputKindMap = new(StringComparer.Ordinal)
+    {
+        { "csharp", ShaderOutputKind.CSharp },
+        { "tar", ShaderOutputKind.Tar },
+        { "tar.gz", ShaderOutputKind.TarGz },
+        { "content", ShaderOutputKind.Content },
+    };
+
     public static string[] TargetEnvValues => EnvVersionMap.Keys.Order(StringComparer.Ordinal).ToArray();
 
     public static string[] TargetSpvValues => SpirvVersionMap.Keys.Order(StringComparer.Ordinal).ToArray();
@@ -67,30 +83,28 @@ internal static class ArgumentParser
 
     public static string[] SourceLanguageValues => SourceLanguageMap.Keys.Order(StringComparer.Ordinal).ToArray();
 
-    // The command line passes `getException`, because it only reports its own exception as the error of an option
+    // The name of the option is for the error, which `getException` creates from a message and this name
 
-    public static shaderc_env_version ParseTargetEnv(string targetEnv, Func<string, Exception>? getException = null)
-        => Parse(EnvVersionMap, targetEnv, "target environment", "target-env", getException);
+    public static shaderc_env_version ParseTargetEnv(string value, string option, Func<string, string, Exception> getException)
+        => Parse(EnvVersionMap, value, option, getException);
 
-    public static shaderc_spirv_version ParseTargetSpv(string targetSpv, Func<string, Exception>? getException = null)
-        => Parse(SpirvVersionMap, targetSpv, "target SPIR-V version", "target-spv", getException);
+    public static shaderc_spirv_version ParseTargetSpv(string value, string option, Func<string, string, Exception> getException)
+        => Parse(SpirvVersionMap, value, option, getException);
 
-    public static shaderc_shader_kind ParseShaderStage(string shaderKind, Func<string, Exception>? getException = null)
-        => Parse(ShaderKindMap, shaderKind, "shader kind", "fshader-stage", getException);
+    public static shaderc_shader_kind ParseShaderStage(string value, string option, Func<string, string, Exception> getException)
+        => Parse(ShaderKindMap, value, option, getException);
 
-    public static shaderc_source_language ParseSourceLanguage(string sourceLanguage, Func<string, Exception>? getException = null)
-        => Parse(SourceLanguageMap, sourceLanguage, "source language", "source-language", getException);
+    public static shaderc_source_language ParseSourceLanguage(string value, string option, Func<string, string, Exception> getException)
+        => Parse(SourceLanguageMap, value, option, getException);
 
-    private static T Parse<T>(Dictionary<string, T> map, string value, string description, string paramName, Func<string, Exception>? getException)
-    {
-        if (map.TryGetValue(value, out var result))
-        {
-            return result;
-        }
+    public static ShaderCompilerMode ParseCompilerMode(string value, string option, Func<string, string, Exception> getException)
+        => Parse(CompilerModeMap, value, option, getException);
 
-        var message = $"Invalid {description}: {value}. Valid values are: [{string.Join(", ", map.Keys.Order(StringComparer.Ordinal))}]";
-        throw getException?.Invoke(message) ?? new ArgumentException(message, paramName);
-    }
+    public static ShaderOutputKind ParseOutputKind(string value, string option, Func<string, string, Exception> getException)
+        => Parse(OutputKindMap, value, option, getException);
+
+    public static ShaderCompression ParseCompression(string value, string option, Func<string, string, Exception> getException)
+        => ShaderCompressionParser.TryParse(value, out var compression) ? compression : throw GetInvalidValueException(value, option, ShaderCompressionParser.ValidValues, getException);
 
     public static shaderc_optimization_level? ParseOptimizationLevel(string optimizationLevel)
     {
@@ -103,34 +117,9 @@ internal static class ArgumentParser
         };
     }
 
-    public static ShaderCompilerMode ParseCompilerMode(string compilerMode)
-    {
-        return compilerMode switch
-        {
-            "default" => ShaderCompilerMode.Default,
-            "preprocessor-and-compile" => ShaderCompilerMode.PreprocessorAndCompile,
-            "preprocessor-only" => ShaderCompilerMode.PreprocessorOnly,
-            "preprocessor-compile-and-disassemble" => ShaderCompilerMode.PreprocessorCompileAndDisassemble,
-            _ => throw new ArgumentException($"Invalid stage selection: {compilerMode}. Valid values are: [default, preprocessor-and-compile, preprocessor-only, preprocessor-compile-and-disassemble]", "stage-selection"),
-        };
-    }
+    private static T Parse<T>(Dictionary<string, T> map, string value, string option, Func<string, string, Exception> getException)
+        => map.TryGetValue(value, out var result) ? result : throw GetInvalidValueException(value, option, string.Join(", ", map.Keys.Order(StringComparer.Ordinal)), getException);
 
-    public static ShaderCompression ParseCompression(string compression)
-    {
-        return ShaderCompressionParser.TryParse(compression, out var result)
-            ? result
-            : throw new ArgumentException($"Invalid compression: {compression}. Valid values are: [{ShaderCompressionParser.ValidValues}]", "compression");
-    }
-
-    public static ShaderOutputKind ParseOutputKind(string outputKind)
-    {
-        return outputKind switch
-        {
-            "csharp" => ShaderOutputKind.CSharp,
-            "tar" => ShaderOutputKind.Tar,
-            "tar.gz" => ShaderOutputKind.TarGz,
-            "content" => ShaderOutputKind.Content,
-            _ => throw new ArgumentException($"Invalid output kind: {outputKind}. Valid values are: [csharp, tar, tar.gz, content]", "output-kind"),
-        };
-    }
+    private static Exception GetInvalidValueException(string value, string option, string validValues, Func<string, string, Exception> getException)
+        => getException($"Invalid value `{value}` of the option `{option}`. Valid values are: {validValues}.", option);
 }

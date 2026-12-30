@@ -729,15 +729,44 @@ public class ShaderCompilerAppTests
     }
 
     [TestMethod]
-    public void InvalidCompressionIsReported()
+    [DataRow("output-kind", ValidOptionValues.OutputKind)]
+    [DataRow("compiler-mode", "default, preprocessor-and-compile, preprocessor-compile-and-disassemble, preprocessor-only")]
+    [DataRow("source-language", ValidOptionValues.SourceLanguage)]
+    [DataRow("target-env", ValidOptionValues.TargetEnv)]
+    [DataRow("target-spv", ValidOptionValues.TargetSpv)]
+    [DataRow("shader-stage", ValidOptionValues.ShaderStage)]
+    [DataRow("compression", ValidOptionValues.Compression)]
+    public void InvalidOptionOfBatchIsReported(string option, string validValues)
     {
         Write("Test.vert.hlsl", VertexShader);
         var options = CreateBatch("Test.vert.hlsl");
-        options.Compression = "lzma";
+        SetOption(options);
+        CheckError("");
 
-        var exception = Assert.ThrowsExactly<ArgumentException>(() => Run(options));
+        options = CreateBatch("Test.vert.hlsl");
+        SetOption(options.InputFiles[0]);
+        CheckError($"{options.InputFiles[0].InputFilePath}: ");
 
-        Assert.Contains("Invalid compression: lzma. Valid values are: [true, zstd, gzip, false]", exception.Message);
+        void SetOption(JsonShaderFileOptions target)
+        {
+            switch (option)
+            {
+                case "output-kind": target.OutputKind = "invalid"; break;
+                case "compiler-mode": target.CompilerMode = "invalid"; break;
+                case "source-language": target.SourceLanguage = "invalid"; break;
+                case "target-env": target.TargetEnv = "invalid"; break;
+                case "target-spv": target.TargetSpv = "invalid"; break;
+                case "shader-stage": target.ShaderStage = "invalid"; break;
+                case "compression": target.Compression = "invalid"; break;
+                default: throw new ArgumentException(option);
+            }
+        }
+
+        void CheckError(string file)
+        {
+            var exception = Assert.ThrowsExactly<ArgumentException>(() => Run(options));
+            Assert.Contains($"batch.json`: {file}Invalid value `invalid` of the option `{option}`. Valid values are: {validValues}.", exception.Message);
+        }
     }
 
     /// <summary>

@@ -377,16 +377,29 @@ public partial class ShaderCompilerIntegrationTests
     }
 
     [TestMethod]
-    public void InvalidOutputKindPerItemIsReportedAsBuildError()
+    [DataRow("output_kind", ValidOptionValues.OutputKind)]
+    [DataRow("source_language", ValidOptionValues.SourceLanguage)]
+    [DataRow("target_env", ValidOptionValues.TargetEnv)]
+    [DataRow("target_spv", ValidOptionValues.TargetSpv)]
+    [DataRow("shader_stage", ValidOptionValues.ShaderStage)]
+    [DataRow("compression", ValidOptionValues.Compression)]
+    public void InvalidOptionIsReportedAsBuildError(string option, string validValues)
     {
-        var project = ProjectContext.Create("InvalidOutputKind", """<ItemGroup><ShaderCompile Update="Test.vert.hlsl" ShaderCompilerOption_output_kind="unknown"/></ItemGroup>""");
+        var project = ProjectContext.Create($"InvalidOption_{option}", $"""<ItemGroup><ShaderCompile Update="Test.vert.hlsl" ShaderCompilerOption_{option}="$(OptionOfShader)"/></ItemGroup>""");
         project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
+        var expected = $"error: Invalid value `invalid` of the option `ShaderCompilerOption_{option}`. Valid values are: {validValues}.";
 
-        var result = project.Build();
+        var result = project.Build($"-p:ShaderCompilerOption_{option}=invalid");
 
         Assert.IsFalse(result.Success, "The build should have failed");
-        Assert.Contains("Invalid output kind `unknown`", result.Output);
-        Assert.DoesNotContain("MSB4018", result.Output); // The task must not throw
+        Assert.HasCount(1, result.Diagnostics, result.Output);
+        Assert.Contains(expected, result.Diagnostics[0]);
+
+        result = project.Build("-p:OptionOfShader=invalid");
+
+        Assert.IsFalse(result.Success, "The build should have failed");
+        Assert.HasCount(1, result.Diagnostics, result.Output);
+        Assert.Contains($"Test.vert.hlsl(1,1): {expected}", result.Diagnostics[0]);
     }
 
     [TestMethod]

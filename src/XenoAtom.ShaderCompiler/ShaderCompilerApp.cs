@@ -112,7 +112,15 @@ public unsafe partial class ShaderCompilerApp : ShaderGlobalOptions, IDisposable
             {
                 throw GetCommandException($"Error: Unable to parse the batch file `{BatchFile}`");
             }
-            var batchOptions = batchOptionsJson.ToRuntime();
+            ShaderGlobalOptions batchOptions;
+            try
+            {
+                batchOptions = batchOptionsJson.ToRuntime();
+            }
+            catch (ArgumentException ex)
+            {
+                throw GetOptionException($"Error in the batch file `{BatchFile}`: {ex.Message}", "batch");
+            }
 
             inputFiles.AddRange(batchOptions.InputFiles);
 

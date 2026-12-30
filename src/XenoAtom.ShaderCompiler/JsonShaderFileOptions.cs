@@ -134,20 +134,21 @@ namespace XenoAtom.ShaderCompiler
         /// <summary>
         /// Creates a runtime instance of <see cref="ShaderFileOptions"/> from this instance.
         /// </summary>
+        /// <exception cref="ArgumentException">An option has an invalid value.</exception>
         public virtual ShaderFileOptions ToRuntime()
         {
             var runtime = this is JsonShaderGlobalOptions ? (ShaderFileOptions)new ShaderGlobalOptions() :
                 this is JsonShaderFile shaderFile ? new ShaderFile(shaderFile.InputFilePath!) : throw new InvalidOperationException($"Unexpected type {this.GetType().FullName}");
 
-            runtime.OutputKind = OutputKind is null ? null : ArgumentParser.ParseOutputKind(OutputKind);
-            runtime.CompilerMode = CompilerMode is null ? null : ArgumentParser.ParseCompilerMode(CompilerMode);
+            runtime.OutputKind = OutputKind is null ? null : ArgumentParser.ParseOutputKind(OutputKind, ShaderCompilerOption_output_kind, GetException);
+            runtime.CompilerMode = CompilerMode is null ? null : ArgumentParser.ParseCompilerMode(CompilerMode, "compiler-mode", GetException);
             runtime.EntryPoint = EntryPoint;
-            runtime.SourceLanguage = SourceLanguage is null ? null : ArgumentParser.ParseSourceLanguage(SourceLanguage);
+            runtime.SourceLanguage = SourceLanguage is null ? null : ArgumentParser.ParseSourceLanguage(SourceLanguage, ShaderCompilerOption_source_language, GetException);
             runtime.OptimizationLevel = OptimizationLevel is null ? null : ArgumentParser.ParseOptimizationLevel(OptimizationLevel);
             runtime.InvertY = InvertY;
-            runtime.TargetEnv = TargetEnv is null ? null : ArgumentParser.ParseTargetEnv(TargetEnv);
-            runtime.ShaderStage = ShaderStage is null ? null : ArgumentParser.ParseShaderStage(ShaderStage);
-            runtime.TargetSpv = TargetSpv is null ? null : ArgumentParser.ParseTargetSpv(TargetSpv);
+            runtime.TargetEnv = TargetEnv is null ? null : ArgumentParser.ParseTargetEnv(TargetEnv, ShaderCompilerOption_target_env, GetException);
+            runtime.ShaderStage = ShaderStage is null ? null : ArgumentParser.ParseShaderStage(ShaderStage, ShaderCompilerOption_shader_stage, GetException);
+            runtime.TargetSpv = TargetSpv is null ? null : ArgumentParser.ParseTargetSpv(TargetSpv, ShaderCompilerOption_target_spv, GetException);
             runtime.GeneratedDebug = GeneratedDebug;
             runtime.Hlsl16BitTypes = Hlsl16BitTypes;
             runtime.HlslOffsets = HlslOffsets;
@@ -155,7 +156,7 @@ namespace XenoAtom.ShaderCompiler
             runtime.AutoMapLocations = AutoMapLocations;
             runtime.AutoBindUniforms = AutoBindUniforms;
             runtime.HlslIomap = HlslIomap;
-            runtime.Compression = Compression is null ? null : ArgumentParser.ParseCompression(Compression);
+            runtime.Compression = Compression is null ? null : ArgumentParser.ParseCompression(Compression, ShaderCompilerOption_compression, GetException);
 
             var defines = Defines;
             if (!string.IsNullOrEmpty(defines))
@@ -171,6 +172,9 @@ namespace XenoAtom.ShaderCompiler
             }
 
             return runtime;
+
+            // Without the parameter name, which the message of the exception would repeat
+            Exception GetException(string message, string option) => new ArgumentException(this is JsonShaderFile file ? $"{file.InputFilePath}: {message}" : message);
         }
 #endif
     }

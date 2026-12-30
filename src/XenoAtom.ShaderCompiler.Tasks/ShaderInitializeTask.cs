@@ -153,9 +153,10 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 }
             }
 
-            // Parse the output kind
-            // As we need to generate the proper output files, we need to parse the output kind
-            if (!TryParseOutputKind(shaderGlobalOptions.OutputKind, out var baseOutputKind) || !TryParseCompression(shaderGlobalOptions.Compression, out var baseCompression))
+            // As we need to generate the proper output files, we need to parse the output kind and the compression
+            if (!TryParseOutputKind(shaderGlobalOptions.OutputKind, null, out var baseOutputKind)
+                || !TryParseCompression(shaderGlobalOptions.Compression, null, out var baseCompression)
+                || !CheckOptions(shaderGlobalOptions, null))
             {
                 return false;
             }
@@ -220,8 +221,13 @@ namespace XenoAtom.ShaderCompiler.Tasks
                     Compression = ToStringOpt(inputItem.GetMetadata(nameof(ShaderCompilerOption_compression))),
                 };
 
+                if (!CheckOptions(shaderFile, sourceShaderFile))
+                {
+                    return false;
+                }
+
                 var outputKind = baseOutputKind;
-                if (!string.IsNullOrEmpty(shaderFile.OutputKind) && !TryParseOutputKind(shaderFile.OutputKind, out outputKind))
+                if (!string.IsNullOrEmpty(shaderFile.OutputKind) && !TryParseOutputKind(shaderFile.OutputKind, sourceShaderFile, out outputKind))
                 {
                     return false;
                 }
@@ -229,7 +235,7 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 var compression = baseCompression;
                 if (shaderFile.Compression != null)
                 {
-                    if (!TryParseCompression(shaderFile.Compression, out compression))
+                    if (!TryParseCompression(shaderFile.Compression, sourceShaderFile, out compression))
                     {
                         return false;
                     }
@@ -484,7 +490,29 @@ namespace XenoAtom.ShaderCompiler.Tasks
             return framework.Identifier == ".NETCoreApp" && framework.Version.Major >= 11;
         }
 
-        private bool TryParseCompression(string? value, out ShaderCompression compression)
+        /// <summary>
+        /// Checks the options that only the compiler uses, so that an invalid value is reported with the name of the option in MSBuild.
+        /// </summary>
+        private bool CheckOptions(JsonShaderFileOptions options, string? sourceShaderFile)
+        {
+            return Check(options.SourceLanguage, nameof(ShaderCompilerOption_source_language), "glsl, hlsl")
+                   && Check(options.TargetEnv, nameof(ShaderCompilerOption_target_env), "opengl, opengl4.5, vulkan, vulkan1.0, vulkan1.1, vulkan1.2, vulkan1.3, vulkan1.4")
+                   && Check(options.TargetSpv, nameof(ShaderCompilerOption_target_spv), "spv1.0, spv1.1, spv1.2, spv1.3, spv1.4, spv1.5, spv1.6")
+                   && Check(options.ShaderStage, nameof(ShaderCompilerOption_shader_stage), "anyhit, callable, closesthit, compute, fragment, geometry, intersection, miss, raygen, tesscontrol, tesseval, vertex");
+
+            bool Check(string? value, string option, string validValues)
+            {
+                if (value is null || Array.IndexOf(validValues.Split([", "], StringSplitOptions.None), value) >= 0)
+                {
+                    return true;
+                }
+
+                LogInvalidValue(value, option, validValues, sourceShaderFile);
+                return false;
+            }
+        }
+
+        private bool TryParseCompression(string? value, string? sourceShaderFile, out ShaderCompression compression)
         {
             compression = ShaderCompression.None;
             if (value is null || ShaderCompressionParser.TryParse(value, out compression))
@@ -492,11 +520,11 @@ namespace XenoAtom.ShaderCompiler.Tasks
                 return true;
             }
 
-            Log.LogError($"Invalid compression `{value}`. Valid values are: {ShaderCompressionParser.ValidValues}.");
+            LogInvalidValue(value, nameof(ShaderCompilerOption_compression), ShaderCompressionParser.ValidValues, sourceShaderFile);
             return false;
         }
 
-        private bool TryParseOutputKind(string? outputKind, out ShaderOutputKind shaderOutputKind)
+        private bool TryParseOutputKind(string? outputKind, string? sourceShaderFile, out ShaderOutputKind shaderOutputKind)
         {
             switch (outputKind)
             {
@@ -514,9 +542,25 @@ namespace XenoAtom.ShaderCompiler.Tasks
                     return true;
             }
 
-            Log.LogError($"Invalid output kind `{outputKind}`. Valid values are: csharp, tar, tar.gz, content.");
+            LogInvalidValue(outputKind, nameof(ShaderCompilerOption_output_kind), "content, csharp, tar, tar.gz", sourceShaderFile);
             shaderOutputKind = ShaderOutputKind.CSharp;
             return false;
+        }
+
+        /// <summary>
+        /// Logs the error of an option, for a shader if its metadata has the value, or otherwise for the project.
+        /// </summary>
+        private void LogInvalidValue(string? value, string option, string validValues, string? sourceShaderFile)
+        {
+            var message = $"Invalid value `{value}` of the option `{option}`. Valid values are: {validValues}.";
+            if (sourceShaderFile is null)
+            {
+                Log.LogError(message);
+            }
+            else
+            {
+                Log.LogError(null, null, null, sourceShaderFile, 1, 1, 1, 1, message);
+            }
         }
     }
 }

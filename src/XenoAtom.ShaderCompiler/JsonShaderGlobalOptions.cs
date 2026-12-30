@@ -88,6 +88,7 @@ namespace XenoAtom.ShaderCompiler
         /// <summary>
         /// Creates a runtime instance of <see cref="ShaderGlobalOptions"/> from this instance.
         /// </summary>
+        /// <exception cref="ArgumentException">An option has an invalid value.</exception>
         public override ShaderGlobalOptions ToRuntime()
         {
             var globalOptions = (ShaderGlobalOptions)base.ToRuntime();

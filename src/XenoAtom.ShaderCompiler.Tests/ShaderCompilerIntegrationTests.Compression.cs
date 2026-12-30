@@ -193,19 +193,6 @@ public partial class ShaderCompilerIntegrationTests
     }
 
     [TestMethod]
-    public void InvalidCompressionIsReportedAsBuildError()
-    {
-        var project = ProjectContext.Create("InvalidCompression", """<ItemGroup><ShaderCompile Update="Test.vert.hlsl" ShaderCompilerOption_compression="lzma"/></ItemGroup>""");
-        project.WriteAllText("Test.vert.hlsl", ShaderHlsl1);
-
-        var result = project.Build();
-
-        Assert.IsFalse(result.Success, "The build should have failed");
-        Assert.Contains("Invalid compression `lzma`. Valid values are: true, zstd, gzip, false.", result.Output);
-        Assert.DoesNotContain("MSB4018", result.Output); // The task must not throw
-    }
-
-    [TestMethod]
     public void CompressedShaderBeforeFirstBuildInIDE()
     {
         // The IDE shows the members of the shaders before they are compiled, so the code that uses them has no error
